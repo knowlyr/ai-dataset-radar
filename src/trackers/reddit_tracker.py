@@ -50,7 +50,7 @@ class RedditTracker:
     """
 
     REDDIT_BASE = "https://www.reddit.com"
-    USER_AGENT = "AI-Dataset-Radar/6.0 (competitive-intelligence; +https://github.com/liuxiaotong/ai-dataset-radar)"
+    USER_AGENT = "AI-Dataset-Radar/6.0 (competitive-intelligence; +https://github.com/knowlyr/ai-dataset-radar)"
 
     def __init__(self, config: dict, http_client: AsyncHTTPClient = None):
         """Initialize Reddit tracker.

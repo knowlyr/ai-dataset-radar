@@ -252,7 +252,7 @@ def test_build_card_requires_at_least_one_pr():
 
 
 def test_build_run_failure_card_points_at_the_actions_run():
-    run_url = "https://github.com/liuxiaotong/ai-dataset-radar/actions/runs/41158067179"
+    run_url = "https://github.com/knowlyr/ai-dataset-radar/actions/runs/41158067179"
     card = build_run_failure_card(
         run_url=run_url,
         run_id="41158067179",
@@ -304,7 +304,7 @@ def test_failure_cli_dry_run_prints_card_and_does_not_send():
             "--dry-run",
             "failure",
             "--run-url",
-            "https://github.com/liuxiaotong/ai-dataset-radar/actions/runs/41158067179",
+            "https://github.com/knowlyr/ai-dataset-radar/actions/runs/41158067179",
             "--run-id",
             "41158067179",
             "--workflow-name",
@@ -448,7 +448,7 @@ def test_extract_failure_details_and_failure_card_resume_hint(tmp_path):
     assert "kly-proxy-LEAKED999" not in err
 
     card = build_run_failure_card(
-        run_url="https://github.com/liuxiaotong/ai-dataset-radar/actions/runs/98765",
+        run_url="https://github.com/knowlyr/ai-dataset-radar/actions/runs/98765",
         run_id="98765",
         failed_step=step,
         last_error=err,
@@ -471,7 +471,7 @@ def test_extract_failure_details_and_failure_card_resume_hint(tmp_path):
             "--dry-run",
             "failure",
             "--run-url",
-            "https://github.com/liuxiaotong/ai-dataset-radar/actions/runs/98765",
+            "https://github.com/knowlyr/ai-dataset-radar/actions/runs/98765",
             "--run-id",
             "98765",
             "--log-file",
