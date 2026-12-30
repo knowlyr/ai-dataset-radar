@@ -7,7 +7,7 @@
 <p><strong>Async multi-source intelligence — watermark-driven incremental scanning, anomaly detection, cross-dimensional analysis, agent-native</strong></p>
 
 <p>
-<a href="https://github.com/liuxiaotong/ai-dataset-radar">GitHub</a> · <a href="https://pypi.org/project/ai-dataset-radar/">PyPI</a> · <a href="https://knowlyr.com">knowlyr.com</a> · <a href="landing-zh.md">中文版</a>
+<a href="https://github.com/knowlyr/ai-dataset-radar">GitHub</a> · <a href="https://pypi.org/project/ai-dataset-radar/">PyPI</a> · <a href="https://knowlyr.com">knowlyr.com</a> · <a href="landing-zh.md">中文版</a>
 </p>
 
 </div>
@@ -70,7 +70,7 @@ flowchart TD
 ## Quick Start
 
 ```bash
-git clone https://github.com/liuxiaotong/ai-dataset-radar.git
+git clone https://github.com/knowlyr/ai-dataset-radar.git
 cd ai-dataset-radar
 pip install -r requirements.txt && playwright install chromium
 cp .env.example .env  # Edit to fill in tokens

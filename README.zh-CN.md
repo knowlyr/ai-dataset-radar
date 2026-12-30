@@ -17,7 +17,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/ai-dataset-radar?color=blue)](https://pypi.org/project/ai-dataset-radar/)
 [![Downloads](https://img.shields.io/pypi/dm/ai-dataset-radar)](https://pypi.org/project/ai-dataset-radar/)
-[![CI](https://github.com/liuxiaotong/ai-dataset-radar/actions/workflows/check.yml/badge.svg)](https://github.com/liuxiaotong/ai-dataset-radar/actions/workflows/check.yml)
+[![CI](https://github.com/knowlyr/ai-dataset-radar/actions/workflows/check.yml/badge.svg)](https://github.com/knowlyr/ai-dataset-radar/actions/workflows/check.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 <br/>
@@ -252,7 +252,7 @@ Radar 以 Agent 原生方式暴露三套完整接口，覆盖从自动化采集�
 ## 快速开始
 
 ```bash
-git clone https://github.com/liuxiaotong/ai-dataset-radar.git
+git clone https://github.com/knowlyr/ai-dataset-radar.git
 cd ai-dataset-radar
 pip install -r requirements.txt && playwright install chromium
 cp .env.example .env  # 编辑填入 Token（GITHUB_TOKEN / ANTHROPIC_API_KEY 等）
@@ -448,7 +448,7 @@ graph LR
 ## 开发
 
 ```bash
-git clone https://github.com/liuxiaotong/ai-dataset-radar.git
+git clone https://github.com/knowlyr/ai-dataset-radar.git
 cd ai-dataset-radar
 pip install -r requirements.txt && playwright install chromium
 cp .env.example .env

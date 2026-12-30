@@ -147,7 +147,7 @@ def test_select_latest_state_run_id_filters_expired_failed_and_other_branches() 
         seen_endpoints.append(endpoint)
         return {"total_count": 0, "artifacts": []}
 
-    assert find_latest_state_run_id("liuxiaotong/ai-dataset-radar", api_get=fake_api) is None
+    assert find_latest_state_run_id("knowlyr/ai-dataset-radar", api_get=fake_api) is None
     assert len(seen_endpoints) == 1
 
 

@@ -7,7 +7,7 @@
 <p><strong>多源异步竞争情报引擎 — 增量水位线扫描 · 异常检测告警 · 三维交叉分析 · Agent 原生</strong></p>
 
 <p>
-<a href="https://github.com/liuxiaotong/ai-dataset-radar">GitHub</a> · <a href="https://pypi.org/project/ai-dataset-radar/">PyPI</a> · <a href="https://knowlyr.com">knowlyr.com</a> · <a href="landing-en.md">English</a>
+<a href="https://github.com/knowlyr/ai-dataset-radar">GitHub</a> · <a href="https://pypi.org/project/ai-dataset-radar/">PyPI</a> · <a href="https://knowlyr.com">knowlyr.com</a> · <a href="landing-en.md">English</a>
 </p>
 
 </div>
@@ -70,7 +70,7 @@ flowchart TD
 ## 快速开始
 
 ```bash
-git clone https://github.com/liuxiaotong/ai-dataset-radar.git
+git clone https://github.com/knowlyr/ai-dataset-radar.git
 cd ai-dataset-radar
 pip install -r requirements.txt && playwright install chromium
 cp .env.example .env  # 编辑填入 Token

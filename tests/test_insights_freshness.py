@@ -144,7 +144,7 @@ def test_freshness_detects_production_lagging_behind_website_main() -> None:
 
 def test_observatory_and_draft_pr_alert_cards() -> None:
     card_anomaly = build_observatory_alert_card(
-        run_url="https://github.com/liuxiaotong/ai-dataset-radar/actions/runs/123",
+        run_url="https://github.com/knowlyr/ai-dataset-radar/actions/runs/123",
         run_id="123",
         summary={
             "gate_report": {
