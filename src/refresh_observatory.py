@@ -291,6 +291,65 @@ def validate_gate1_schema_and_sanitization(snapshot: Mapping[str, Any]) -> list[
         if isinstance(sb, Mapping) and sb.get("metr_time_horizons"):
             errors.append("non_pct_time_horizon_leaked_into_multi_source_km")
 
+    # Optional additive KM step & right-censoring coordinates: validate invariants when present
+    def _validate_km_steps_block(km_obj: Any, tag: str) -> None:
+        if not isinstance(km_obj, Mapping):
+            return
+        steps_raw = km_obj.get("steps")
+        if steps_raw is not None:
+            if not isinstance(steps_raw, list):
+                errors.append(f"invalid_km_steps_type:{tag}")
+            else:
+                n_val = int(km_obj.get("n") or 0)
+                if n_val > 0 and not steps_raw:
+                    errors.append(f"empty_km_steps_for_nonempty_cohort:{tag}")
+                prev_t = -1.0
+                prev_s = 1.0001
+                for pt in steps_raw:
+                    if not isinstance(pt, (list, tuple)) or len(pt) < 2:
+                        errors.append(f"malformed_km_step_point:{tag}")
+                        break
+                    t_v, s_v = float(pt[0]), float(pt[1])
+                    if t_v < 0.0 or t_v < prev_t - 1e-9 or s_v < -1e-9 or s_v > prev_s + 1e-9:
+                        errors.append(f"non_monotonic_km_steps:{tag}")
+                        break
+                    prev_t, prev_s = t_v, s_v
+                if steps_raw and km_obj.get("tail_survival") is not None:
+                    if abs(round(float(steps_raw[-1][1]), 3) - float(km_obj["tail_survival"])) > 0.002:
+                        errors.append(f"km_steps_tail_mismatch:{tag}")
+        cens_raw = km_obj.get("censored_points")
+        if cens_raw is not None:
+            if not isinstance(cens_raw, list):
+                errors.append(f"invalid_km_censored_points_type:{tag}")
+            else:
+                c_sum = 0
+                for pt in cens_raw:
+                    if not isinstance(pt, (list, tuple)) or len(pt) < 2:
+                        errors.append(f"malformed_km_censored_point:{tag}")
+                        break
+                    t_v, s_v = float(pt[0]), float(pt[1])
+                    cnt = int(pt[2]) if len(pt) >= 3 else 1
+                    if t_v < 0.0 or s_v < -1e-9 or s_v > 1.0001 or cnt < 1:
+                        errors.append(f"invalid_km_censored_point_values:{tag}")
+                        break
+                    c_sum += cnt
+                expected_c = km_obj.get("censored")
+                if expected_c is not None and c_sum != int(expected_c):
+                    errors.append(f"km_censored_points_count_mismatch:{tag}:{c_sum}!={expected_c}")
+
+    bs_block = snapshot.get("benchmark_saturation")
+    if isinstance(bs_block, Mapping):
+        for cohort in bs_block.get("cohorts") or []:
+            if isinstance(cohort, Mapping):
+                era = str(cohort.get("era") or "unknown")
+                _validate_km_steps_block(cohort.get("km_rel_to_70"), f"epoch:{era}:rel70")
+                _validate_km_steps_block(cohort.get("km_50_to_70"), f"epoch:{era}:50to70")
+    if isinstance(ms_km, Mapping):
+        for cohort in ms_km.get("cohorts") or []:
+            if isinstance(cohort, Mapping):
+                era = str(cohort.get("era") or "unknown")
+                _validate_km_steps_block(cohort.get("km_rel_to_70"), f"multi_source:{era}:rel70")
+
     # Optional additive blocks: validate structural invariants when present
     pr = snapshot.get("prediction_radar")
     if pr is not None:
