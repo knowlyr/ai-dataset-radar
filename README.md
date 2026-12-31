@@ -11,7 +11,7 @@
 
 <h1>AI Dataset Radar</h1>
 
-<h3>Multi-Source Competitive Intelligence Engine<br/>for AI Training Data Ecosystems</h3>
+<h3>Multi-Source Research Tracking Engine<br/>for AI Training Data Ecosystems</h3>
 
 <p><strong>Async multi-source intelligence — watermark-driven incremental scanning, anomaly detection, cross-dimensional analysis, agent-native</strong></p>
 
@@ -36,17 +36,17 @@
 
 ## Abstract
 
-Competitive intelligence for AI training data has long been constrained by three fundamental bottlenecks: **information asymmetry**, **source fragmentation**, and **reactive monitoring**. AI Dataset Radar proposes a multi-source asynchronous competitive intelligence engine that achieves full-pipeline concurrent crawling via aiohttp across 6 active data sources and 319+ monitored targets (95 HuggingFace orgs / 51 GitHub orgs / 71 blogs / 7 public benchmark sources: 76 benchmark curves + 5 frontier static feeds / 20 public job boards & an overseas expert platform / arXiv + HF Papers), reduces API call volume from $O(N)$ to $O(\Delta N)$ through org-level watermark incremental scanning, and closes the loop from passive observation to proactive alerting via 7 rule-based anomaly detection checks across 4 categories.
+Tracking AI training data has long been constrained by three fundamental bottlenecks: **information asymmetry**, **source fragmentation**, and **reactive monitoring**. AI Dataset Radar proposes a multi-source asynchronous research tracking engine that achieves full-pipeline concurrent crawling via aiohttp across 6 active data sources and 319+ monitored targets (95 HuggingFace orgs / 51 GitHub orgs / 71 blogs / 7 public benchmark sources: 76 benchmark curves + 5 frontier static feeds / 20 public job boards & an overseas expert platform / arXiv + HF Papers), reduces API call volume from $O(N)$ to $O(\Delta N)$ through org-level watermark incremental scanning, and closes the loop from passive observation to proactive alerting via 7 rule-based anomaly detection checks across 4 categories.
 
-The system constructs an automated intelligence pipeline of "**collect -> analyze -> cross-correlate -> detect anomalies -> distribute alerts**", providing three-dimensional cross-analysis capabilities -- competitive matrix, dataset lineage, and org relationship graph -- while exposing a complete agent-native interface layer of 19 MCP tools + 19 REST endpoints + 7 Claude Code Skills.
+The system constructs an automated intelligence pipeline of "**collect -> analyze -> cross-correlate -> detect anomalies -> distribute alerts**", providing three-dimensional cross-analysis capabilities -- cross-source comparison matrix, dataset lineage, and org relationship graph -- while exposing a complete agent-native interface layer of 19 MCP tools + 19 REST endpoints + 7 Claude Code Skills.
 
-> **AI Dataset Radar** implements a multi-source async competitive intelligence engine covering 95 HuggingFace orgs, 51 GitHub orgs, 71 blogs, 7 public benchmark sources (76 benchmark curves + 5 frontier static feeds), 20 public job boards & an overseas expert platform, and papers (arXiv + HF Papers). The system features org-level watermark incremental scanning that reduces API calls from $O(N)$ to $O(\Delta N)$, rule-based anomaly alerting with 7 rules across 4 categories, and three-dimensional cross-analysis (competitive matrix, dataset lineage, org relationship graph). It exposes 19 MCP tools, 19 REST endpoints, and 7 Claude Code Skills for agent-native integration.
+> **AI Dataset Radar** implements a multi-source async research tracking engine covering 95 HuggingFace orgs, 51 GitHub orgs, 71 blogs, 7 public benchmark sources (76 benchmark curves + 5 frontier static feeds), 20 public job boards & an overseas expert platform, and papers (arXiv + HF Papers). The system features org-level watermark incremental scanning that reduces API calls from $O(N)$ to $O(\Delta N)$, rule-based anomaly alerting with 7 rules across 4 categories, and three-dimensional cross-analysis (cross-source comparison matrix, dataset lineage, org relationship graph). It exposes 19 MCP tools, 19 REST endpoints, and 7 Claude Code Skills for agent-native integration.
 
 ---
 
 ## Problem Statement
 
-Competitive Intelligence (CI) in the AI training data domain faces unique engineering challenges -- data releases are highly decentralized, update frequencies are unpredictable, and cross-source correlations are implicitly embedded in metadata. Traditional approaches based on manual browsing and keyword subscriptions cannot cope with exponentially growing monitoring scope:
+Tracking AI training data across sources faces unique engineering challenges -- data releases are highly decentralized, update frequencies are unpredictable, and cross-source correlations are implicitly embedded in metadata. Traditional approaches based on manual browsing and keyword subscriptions cannot cope with exponentially growing monitoring scope:
 
 | Root Problem | Formal Definition | Limitations of Traditional Approaches | Radar's Approach |
 |:---|:---|:---|:---|
@@ -55,7 +55,7 @@ Competitive Intelligence (CI) in the AI training data domain faces unique engine
 | **Reactive Monitoring** | Relies on manual periodic checks; anomalous changes (source outages, dataset drops, rapid growth, org changes) cannot be perceived in time | Daily/weekly report mode with 1-7 day delay | 7 rule-based anomaly detection checks across 4 categories with Email + Webhook auto-push |
 | **Incremental Efficiency** | Full-scan API quota consumption is proportional to total data volume, preventing sub-hourly scan frequency | Full pull every time, call volume $\propto N$ | Org-level watermark incremental scanning, call volume $\propto \Delta N$ |
 
-> Radar is not yet another RSS aggregator. It is a **proactive competitive intelligence system** for AI training data ecosystems -- multi-source collection, incremental tracking, anomaly alerting, and agent-native integration, transforming "information gathering" into "intelligence output".
+> Radar is not yet another RSS aggregator. It is a **proactive research tracking system** for AI training data ecosystems -- multi-source collection, incremental tracking, anomaly alerting, and agent-native integration, transforming "information gathering" into "intelligence output".
 
 ---
 
@@ -136,8 +136,8 @@ flowchart TD
 | Layer | Module | Responsibility |
 |:---|:---|:---|
 | **Collection** | Trackers · Watermark Manager | Async collection across 6 core sources; org-level watermark incremental scanning; Playwright dynamic rendering |
-| **Analysis** | Classifiers · Trend Engine · Matrix Builder | Dataset classification; time-series trend computation; competitive matrix construction |
-| **Cross-Analysis** | Lineage · Org Graph · Competitive Matrix | Dataset lineage tracking; org relationship graph; three-dimensional cross-correlation |
+| **Analysis** | Classifiers · Trend Engine · Matrix Builder | Dataset classification; time-series trend computation; cross-source comparison matrix construction |
+| **Cross-Analysis** | Lineage · Org Graph · Cross-Source Comparison Matrix | Dataset lineage tracking; org relationship graph; three-dimensional cross-correlation |
 | **Detection** | Anomaly Rules · Alert Engine | 7 rules across 4 categories for anomaly detection; fingerprint dedup; Email/Webhook distribution |
 | **Persistence** | Time-Series Store · SQLite Snapshots | Bulk upsert + scoped trend computation; daily snapshots |
 | **Interface** | REST API · MCP Server · Skills · Dashboard | 19 + 19 + 7 agent interfaces + 12-tab web dashboard |
@@ -180,11 +180,11 @@ python src/main_intel.py --full-scan --days 7       # Force full scan (rebuild b
 
 ### 3. Three-Dimensional Cross-Analysis
 
-A single data source provides only a fragmented perspective. Radar constructs three-dimensional cross-analysis capabilities that reveal the implicit competitive landscape:
+A single data source provides only a fragmented perspective. Radar constructs three-dimensional cross-analysis capabilities that reveal the implicit patterns across the dataset ecosystem:
 
 | Analysis Dimension | Description | Output |
 |:---|:---|:---|
-| **Competitive Matrix** | Organization x capability dimension comparison table; identifies differentiated positioning | Structured JSON + Markdown |
+| **Cross-Source Comparison Matrix** | Organization x capability dimension comparison table; identifies differentiated positioning | Structured JSON + Markdown |
 | **Dataset Lineage** | Tracks dataset derivation chains (fork / remix / extend) | DAG graph + chain analysis |
 | **Org Relationship Graph** | Organizational collaboration network based on shared datasets and citation relationships | Force-directed graph |
 
@@ -241,7 +241,7 @@ After collection and analysis produce structured data, LLMs automatically genera
 |:---|:---|
 | Overview | Global statistics, latest updates, anomaly alerts |
 | Datasets / GitHub / Papers / Blogs / Reddit | Per-source detail browsing and search |
-| Competitive Matrix | Competitive comparison matrix |
+| Cross-Source Comparison Matrix | Compare organizations by capability |
 | Lineage | Dataset lineage tracking |
 | Org Graph | Org relationship graph |
 | Search | Cross-source full-text search |
@@ -287,7 +287,7 @@ data/reports/2026-02-08/
 
 ```bash
 python src/main_intel.py --days 7                  # Incremental scan (full on first run, incremental thereafter)
-python src/main_intel.py --days 7 --recipe          # + DataRecipe reverse analysis
+python src/main_intel.py --days 7 --recipe          # + DataRecipe dataset analysis
 python src/main_intel.py --full-scan --days 7       # Force full scan
 python src/main_intel.py --days 7 --api-insights    # Explicitly invoke LLM API for insights
 ```
@@ -349,7 +349,7 @@ Core endpoints:
 
 ## Claude Code Skills
 
-Type `/` in Claude Code to invoke. Covers the complete competitive intelligence workflow:
+Type `/` in Claude Code to invoke. Covers the complete research tracking workflow:
 
 | Command | Purpose | Type | Network |
 |:---|:---|:---|:---|
@@ -358,7 +358,7 @@ Type `/` in Claude Code to invoke. Covers the complete competitive intelligence 
 | `/search keyword` | Cross-source search (datasets/GitHub/papers/blogs/X/Reddit) | Query | No |
 | `/diff` | Compare two reports (added/removed/changed) | Compare | No |
 | `/deep-dive target` | Organization/dataset/category deep analysis | Analysis | No |
-| `/recipe datasetID` | DataRecipe reverse analysis (cost/schema/difficulty) | Deep-dive | Yes |
+| `/recipe datasetID` | DataRecipe dataset analysis (cost/schema/difficulty) | Deep-dive | Yes |
 | `/radar` | General intelligence assistant (routes to other skills) | Entry | -- |
 
 **Typical workflow:**
@@ -431,15 +431,15 @@ graph LR
 
 | Layer | Project | PyPI | Description | Repo |
 |:---|:---|:---|:---|:---|
-| Discovery | **Radar** | ai-dataset-radar | Multi-source competitive intelligence · incremental scanning · anomaly alerting | You are here |
-| Analysis | **DataRecipe** | knowlyr-datarecipe | Reverse analysis, schema extraction, cost estimation | [GitHub](https://github.com/liuxiaotong/data-recipe) |
-| Production | **DataSynth** | knowlyr-datasynth | LLM batch synthesis | [GitHub](https://github.com/liuxiaotong/data-synth) |
-| Production | **DataLabel** | knowlyr-datalabel | Lightweight annotation | [GitHub](https://github.com/liuxiaotong/data-label) |
-| Quality | **DataCheck** | knowlyr-datacheck | Rule validation, dedup detection, distribution analysis | [GitHub](https://github.com/liuxiaotong/data-check) |
-| Audit | **ModelAudit** | knowlyr-modelaudit | Distillation detection, model fingerprinting | [GitHub](https://github.com/liuxiaotong/model-audit) |
-| Deliberation | **Ensoul** | — | Adversarial multi-agent deliberation · persistent memory evolution · MCP-native | [GitHub](https://github.com/liuxiaotong/ensoul) |
-| Identity | **knowlyr-id** | — | Identity system + AI employee runtime | [id.knowlyr.com](https://id.knowlyr.com) |
-| Agent Training | **knowlyr-gym** | sandbox/recorder/reward/hub | Gymnasium-style RL framework · process reward model · SFT/DPO/GRPO | [GitHub](https://github.com/liuxiaotong/knowlyr-gym) |
+| Discovery | **Radar** | ai-dataset-radar | Multi-source dataset and benchmark tracking · incremental scanning · anomaly alerting | You are here |
+| Analysis | **DataRecipe** | knowlyr-datarecipe | Schema & rubric analysis, cost estimation | [GitHub](https://github.com/knowlyr/data-recipe) |
+| Production | **DataSynth** | knowlyr-datasynth | LLM batch synthesis | [GitHub](https://github.com/knowlyr/data-synth) |
+| Production | **DataLabel** | knowlyr-datalabel | Lightweight annotation | [GitHub](https://github.com/knowlyr/data-label) |
+| Quality | **DataCheck** | knowlyr-datacheck | Rule validation, dedup detection, distribution analysis | [GitHub](https://github.com/knowlyr/data-check) |
+| Audit | **ModelAudit** | knowlyr-modelaudit | Distillation detection, model fingerprinting | [GitHub](https://github.com/knowlyr/model-audit) |
+| Deliberation | **Ensoul** | — | Adversarial multi-agent deliberation · persistent memory evolution · MCP-native | [GitHub](https://github.com/knowlyr/ensoul) |
+| Identity | **knowlyr-id** | — | Identity & governance layer | [id.knowlyr.com](https://id.knowlyr.com) |
+| Agent Training | **knowlyr-gym** | sandbox/recorder/reward/hub | Gymnasium-style RL framework · process reward model · SFT/DPO/GRPO | [GitHub](https://github.com/knowlyr/knowlyr-gym) |
 
 > DataRecipe integration details (scoring formula, output structure, MCP dual-server configuration) available in [DataRecipe Documentation](docs/datarecipe.md).
 
@@ -477,7 +477,6 @@ Configure `WEBSITE_PUBLISH_TOKEN` (access to `liuxiaotong/knowlyr-website` with 
 
 ## References
 
-- **Competitive Intelligence** -- Kahaner, L., 1997. *Competitive Intelligence: How to Gather, Analyze, and Use Information to Move Your Business to the Top*. Touchstone
 - **OSINT Techniques** -- Bazzell, M., 2023. *Open Source Intelligence Techniques*. IntelTechniques -- reference source for multi-source intelligence collection methodology
 - **HuggingFace Hub API** -- HuggingFace, 2023. *Hub Python Library Documentation*. [huggingface.co/docs](https://huggingface.co/docs/huggingface_hub/) -- core API for dataset metadata collection
 - **Anomaly Detection** -- Chandola, V. et al., 2009. *Anomaly Detection: A Survey.* ACM Computing Surveys, 41(3) -- theoretical foundation for anomaly detection rule design
@@ -493,5 +492,5 @@ Configure `WEBSITE_PUBLISH_TOKEN` (access to `liuxiaotong/knowlyr-website` with 
 ---
 
 <div align="center">
-<sub><a href="https://github.com/liuxiaotong">knowlyr</a> -- multi-source competitive intelligence for AI training data</sub>
+<sub><a href="https://github.com/knowlyr">knowlyr</a> -- multi-source tracking of AI training data</sub>
 </div>
