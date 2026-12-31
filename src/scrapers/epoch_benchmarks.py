@@ -435,7 +435,8 @@ def compute_kaplan_meier(
 
     Returns:
         Dict with ``n``, ``events``, ``censored``, ``median_months``, ``ci_95`` (``[low, high]``),
-        and ``tail_survival``.
+        ``tail_survival``, event-by-event ``steps`` (``[[t_months, S(t)], ...]``), and
+        per-event ``censored_points`` (``[[t_months, S(t), count], ...]``).
     """
     clean = [(max(0.0, float(t)), bool(ev)) for t, ev in records]
     n = len(clean)
@@ -447,6 +448,8 @@ def compute_kaplan_meier(
             "median_months": None,
             "ci_95": [None, None],
             "tail_survival": None,
+            "steps": [],
+            "censored_points": [],
         }
 
     events_total = sum(1 for _, ev in clean if ev)
@@ -458,10 +461,13 @@ def compute_kaplan_meier(
     greenwood_sum = 0.0
     # Each step: (time_months, S(t), lower_95_S(t), upper_95_S(t))
     curve: list[tuple[float, float, float, float]] = [(-1.0, 1.0, 1.0, 1.0)]
+    steps: list[list[float]] = [[0.0, 1.0]]
+    censored_points: list[list[float | int]] = []
 
     for t in unique_times:
         d = sum(1 for rt, ev in clean if rt == t and ev)
         c = sum(1 for rt, ev in clean if rt == t and not ev)
+        t_r = round(t, 2)
         if d > 0:
             surv *= 1.0 - (d / at_risk)
             if at_risk > d:
@@ -472,7 +478,23 @@ def compute_kaplan_meier(
             lo = max(0.0, surv - 1.96 * se)
             hi = min(1.0, surv + 1.96 * se)
             curve.append((t, surv, lo, hi))
+            s_r = round(surv, 4)
+            if steps and steps[-1][0] == t_r and steps[-1][1] == s_r:
+                pass
+            else:
+                steps.append([t_r, s_r])
+        if c > 0:
+            # Standard KM convention: tied events at time t occur immediately before censoring at t
+            s_r = round(surv, 4)
+            if censored_points and censored_points[-1][0] == t_r and censored_points[-1][1] == s_r:
+                censored_points[-1][2] = int(censored_points[-1][2]) + int(c)
+            else:
+                censored_points.append([t_r, s_r, int(c)])
         at_risk -= d + c
+
+    max_obs_t = round(unique_times[-1], 2) if unique_times else 0.0
+    if max_obs_t > steps[-1][0]:
+        steps.append([max_obs_t, round(surv, 4)])
 
     def _median_crossing(col_idx: int) -> Optional[float]:
         for i in range(1, len(curve)):
@@ -500,6 +522,8 @@ def compute_kaplan_meier(
             round(ci_high, 1) if ci_high is not None else None,
         ],
         "tail_survival": round(tail_surv, 3),
+        "steps": steps,
+        "censored_points": censored_points,
     }
 
 
