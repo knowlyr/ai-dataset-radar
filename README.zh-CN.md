@@ -11,9 +11,9 @@
 
 <h1>AI Dataset Radar</h1>
 
-<h3>面向 AI 训练数据生态的多源竞争情报引擎</h3>
+<h3>面向 AI 训练数据生态的多源研究追踪引擎</h3>
 
-<p><strong>多源异步竞争情报引擎 — 增量水位线扫描 · 异常检测告警 · 三维交叉分析 · Agent 原生</strong></p>
+<p><strong>多源异步研究追踪引擎 — 增量水位线扫描 · 异常检测告警 · 三维交叉分析 · Agent 原生</strong></p>
 
 [![PyPI](https://img.shields.io/pypi/v/ai-dataset-radar?color=blue)](https://pypi.org/project/ai-dataset-radar/)
 [![Downloads](https://img.shields.io/pypi/dm/ai-dataset-radar)](https://pypi.org/project/ai-dataset-radar/)
@@ -36,26 +36,26 @@
 
 ## 摘要
 
-AI 训练数据的竞争情报长期面临**信息不对称**、**源碎片化**和**被动式监控**三重瓶颈。AI Dataset Radar 提出一种多源异步竞争情报引擎：通过 **aiohttp 全链路并发采集**覆盖 6 大活跃数据源共 319+ 监控目标（95 个 HF 组织 / 51 个 GitHub 组织 / 71 个博客 / 7 大公开评测源：76 条基准曲线 + 5 个前沿静态源 / 20 家公开招聘板与海外专家平台 / 论文 arXiv + HF Papers），通过**组织级水位线增量扫描**将 API 调用量从 $O(N)$ 降至 $O(\Delta N)$，通过 **7 条基于规则的异常检测**跨 4 类别实现从被动查看到主动告警的闭环。
+追踪 AI 训练数据动态时，长期面临**信息不对称**、**源碎片化**和**被动式监控**三重瓶颈。AI Dataset Radar 提出一种多源异步研究追踪引擎：通过 **aiohttp 全链路并发采集**覆盖 6 大活跃数据源共 319+ 监控目标（95 个 HF 组织 / 51 个 GitHub 组织 / 71 个博客 / 7 大公开评测源：76 条基准曲线 + 5 个前沿静态源 / 20 家公开招聘板与海外专家平台 / 论文 arXiv + HF Papers），通过**组织级水位线增量扫描**将 API 调用量从 $O(N)$ 降至 $O(\Delta N)$，通过 **7 条基于规则的异常检测**跨 4 类别实现从被动查看到主动告警的闭环。
 
-系统构建「**采集 -> 分析 -> 交叉关联 -> 异常检测 -> 告警分发**」的自动化情报管线，提供竞品矩阵、数据集谱系、组织关系图谱三维交叉分析能力，并以 Agent 原生方式暴露 MCP 19 工具 + REST 19 端点 + Skills 7 命令的完整接口层。
+系统构建「**采集 -> 分析 -> 交叉关联 -> 异常检测 -> 告警分发**」的自动化情报管线，提供跨源对比矩阵、数据集谱系、组织关系图谱三维交叉分析能力，并以 Agent 原生方式暴露 MCP 19 工具 + REST 19 端点 + Skills 7 命令的完整接口层。
 
-> **AI Dataset Radar** 实现了一个多源异步竞争情报引擎，覆盖 95 个 HuggingFace 组织、51 个 GitHub 组织、71 个博客、7 大公开评测源（76 条基准曲线 + 5 个前沿静态源）、20 家公开招聘板与海外专家平台，以及 arXiv + HF Papers 论文源。系统特色包括组织级水位线增量扫描（将 API 调用量从 $O(N)$ 降至 $O(\Delta N)$）、4 类别 7 条规则的异常检测告警，以及三维交叉分析（竞品矩阵、数据集谱系、组织关系图谱）。对外暴露 19 个 MCP 工具、19 个 REST 端点和 7 个 Claude Code Skills，实现 Agent 原生集成。
+> **AI Dataset Radar** 实现了一个多源异步研究追踪引擎，覆盖 95 个 HuggingFace 组织、51 个 GitHub 组织、71 个博客、7 大公开评测源（76 条基准曲线 + 5 个前沿静态源）、20 家公开招聘板与海外专家平台，以及 arXiv + HF Papers 论文源。系统特色包括组织级水位线增量扫描（将 API 调用量从 $O(N)$ 降至 $O(\Delta N)$）、4 类别 7 条规则的异常检测告警，以及三维交叉分析（跨源对比矩阵、数据集谱系、组织关系图谱）。对外暴露 19 个 MCP 工具、19 个 REST 端点和 7 个 Claude Code Skills，实现 Agent 原生集成。
 
 ---
 
 ## 问题陈述
 
-竞争情报（Competitive Intelligence, CI）在 AI 训练数据领域面临独特的工程挑战——数据发布高度分散、更新频率不可预测、跨源关联关系隐含在元数据中。传统方法以人工浏览 + 关键词订阅为主，无法应对指数增长的监控规模：
+跨来源追踪 AI 训练数据动态面临独特的工程挑战——数据发布高度分散、更新频率不可预测、跨源关联关系隐含在元数据中。传统方法以人工浏览 + 关键词订阅为主，无法应对指数增长的监控规模：
 
 | 根本性问题 | 形式化定义 | 传统方法的局限 | Radar 的方法 |
 |:---|:---|:---|:---|
 | **信息不对称** | 竞争对手的数据发布分散于 HF / GitHub / 博客 / 论文 / 评测曲线 / 公开招聘板，无单一视图 | RSS 订阅覆盖率 < 30%，手动浏览效率 $O(n)$ | 6 大活跃源 319+ 目标统一采集，aiohttp 全链路并发 |
-| **源碎片化** | 同一组织在不同平台发布不同粒度的信息，缺乏交叉关联 | 各平台独立监控，组织-数据集-论文关系断裂 | 竞品矩阵 + 数据集谱系 + 组织关系图谱三维交叉分析 |
+| **源碎片化** | 同一组织在不同平台发布不同粒度的信息，缺乏交叉关联 | 各平台独立监控，组织-数据集-论文关系断裂 | 跨源对比矩阵 + 数据集谱系 + 组织关系图谱三维交叉分析 |
 | **被动式监控** | 依赖人工定期检查，异常变化（数据源零产出、数量骤降、组织静默、爆发增长与新增/移除变化）无法及时感知 | 日报/周报模式，延迟 1-7 天 | 7 条基于规则的异常检测 × 4 类别，Email + Webhook 自动推送 |
 | **增量效率** | 全量扫描 API 配额消耗与总数据量成正比，无法提升至小时级频率 | 每次全量拉取，调用量 $\propto N$ | 组织级水位线增量扫描，调用量 $\propto \Delta N$ |
 
-> Radar 不是又一个 RSS 聚合器。它是面向 AI 训练数据生态的**主动式竞争情报系统**——多源采集、增量追踪、异常告警、Agent 原生集成，将「信息搜集」变为「情报输出」。
+> Radar 不是又一个 RSS 聚合器。它是面向 AI 训练数据生态的**主动式研究追踪系统**——多源采集、增量追踪、异常告警、Agent 原生集成，将「信息搜集」变为「情报输出」。
 
 ---
 
@@ -136,12 +136,12 @@ flowchart TD
 | 层 | 模块 | 职责 |
 |:---|:---|:---|
 | **采集层** | Trackers · Watermark Manager | 6 大核心源异步采集，组织级水位线增量扫描，Playwright 动态渲染 |
-| **分析层** | Classifiers · Trend Engine · Matrix Builder | 数据集分类、时序趋势计算、竞品矩阵构建 |
-| **交叉分析层** | Lineage · Org Graph · Competitive Matrix | 数据集谱系追踪、组织关系图谱、三维交叉关联 |
+| **分析层** | Classifiers · Trend Engine · Matrix Builder | 数据集分类、时序趋势计算、跨源对比矩阵构建 |
+| **交叉分析层** | Lineage · Org Graph · Cross-Source Comparison Matrix | 数据集谱系追踪、组织关系图谱、三维交叉关联 |
 | **检测层** | Anomaly Rules · Alert Engine | 7 条规则 × 4 类别异常检测，指纹去重，Email/Webhook 分发 |
 | **持久层** | Time-Series Store · SQLite Snapshots | 批量 upsert + 作用域趋势计算，每日快照 |
 | **接口层** | REST API · MCP Server · Skills · Dashboard | 19 + 19 + 7 Agent 接口 + 12 面板 Web 仪表盘 |
-| **情报层** | AI Insights · DataRecipe Integration | LLM 分析报告生成，DataRecipe 逆向分析联动 |
+| **情报层** | AI Insights · DataRecipe Integration | LLM 分析报告生成，DataRecipe 数据集解析联动 |
 
 ---
 
@@ -180,11 +180,11 @@ python src/main_intel.py --full-scan --days 7       # 强制全量扫描（重�
 
 ### 3. 三维交叉分析
 
-单一数据源只能提供碎片化视角。Radar 构建三维交叉分析能力，揭示隐含的竞争格局：
+单一数据源只能提供碎片化视角。Radar 构建三维交叉分析能力，揭示数据集生态中隐含的规律：
 
 | 分析维度 | 说明 | 输出 |
 |:---|:---|:---|
-| **竞品矩阵** | 组织 × 能力维度的对比表，识别差异化定位 | 结构化 JSON + Markdown |
+| **跨源对比矩阵** | 组织 × 能力维度的对比表，识别差异化定位 | 结构化 JSON + Markdown |
 | **数据集谱系** | 追踪数据集的派生关系链（fork / remix / extend） | DAG 图 + 链路分析 |
 | **组织关系图谱** | 基于共同数据集、引用关系的组织协作网络 | Force-directed 图 |
 
@@ -241,7 +241,7 @@ Radar 以 Agent 原生方式暴露三套完整接口，覆盖从自动化采集�
 |:---|:---|
 | 概览 | 全局统计、最新动态、异常告警 |
 | 数据集 / GitHub / 论文 / 博客 / Reddit | 各源详情浏览与搜索 |
-| 竞品矩阵 | 竞品对比矩阵 |
+| 跨源对比矩阵 | 按能力维度对比各组织 |
 | 谱系 | 数据集谱系追踪 |
 | 组织图谱 | 组织关系图谱 |
 | 搜索 | 跨源全文搜索 |
@@ -287,7 +287,7 @@ data/reports/2026-02-08/
 
 ```bash
 python src/main_intel.py --days 7                  # 增量扫描（首次全量，后续增量）
-python src/main_intel.py --days 7 --recipe          # + DataRecipe 逆向分析
+python src/main_intel.py --days 7 --recipe          # + DataRecipe 数据集解析
 python src/main_intel.py --full-scan --days 7       # 强制全量扫描
 python src/main_intel.py --days 7 --api-insights    # 显式调用 LLM API 生成 insights
 ```
@@ -349,7 +349,7 @@ python agent/api.py
 
 ## Claude Code 技能
 
-在 Claude Code 中输入 `/` 即可调用，覆盖完整的竞争情报工作流：
+在 Claude Code 中输入 `/` 即可调用，覆盖完整的研究追踪工作流：
 
 | 命令 | 用途 | 类型 | 是否联网 |
 |:---|:---|:---|:---|
@@ -358,7 +358,7 @@ python agent/api.py
 | `/search 关键词` | 跨源搜索（数据集/GitHub/论文/博客/X/Reddit） | 查询 | 否 |
 | `/diff` | 对比两次报告（新增/消失/变化） | 对比 | 否 |
 | `/deep-dive 目标` | 组织/数据集/分类深度分析 | 分析 | 否 |
-| `/recipe 数据集ID` | DataRecipe 逆向分析（成本/Schema/难度） | 深潜 | 是 |
+| `/recipe 数据集ID` | DataRecipe 数据集解析（成本/Schema/难度） | 深潜 | 是 |
 | `/radar` | 通用情报助手（路由到其他 Skill） | 入口 | — |
 
 **典型工作流：**
@@ -431,15 +431,15 @@ graph LR
 
 | 层 | 项目 | PyPI | 描述 | 仓库 |
 |:---|:---|:---|:---|:---|
-| 发现 | **Radar** | ai-dataset-radar | 多源竞争情报 · 增量扫描 · 异常告警 | 当前项目 |
-| 分析 | **DataRecipe** | knowlyr-datarecipe | 逆向分析、Schema 提取、成本估算 | [GitHub](https://github.com/liuxiaotong/data-recipe) |
-| 生产 | **DataSynth** | knowlyr-datasynth | LLM 批量合成 | [GitHub](https://github.com/liuxiaotong/data-synth) |
-| 生产 | **DataLabel** | knowlyr-datalabel | 轻量标注 | [GitHub](https://github.com/liuxiaotong/data-label) |
-| 质量 | **DataCheck** | knowlyr-datacheck | 规则验证、重复检测、分布分析 | [GitHub](https://github.com/liuxiaotong/data-check) |
-| 审计 | **ModelAudit** | knowlyr-modelaudit | 蒸馏检测、模型指纹 | [GitHub](https://github.com/liuxiaotong/model-audit) |
-| 协商 | **Ensoul** | — | 对抗式多智能体协商 · 持久记忆进化 · MCP 原生 | [GitHub](https://github.com/liuxiaotong/ensoul) |
-| 身份 | **knowlyr-id** | — | 身份系统 + AI 员工运行时 | [id.knowlyr.com](https://id.knowlyr.com) |
-| Agent 训练 | **knowlyr-gym** | sandbox/recorder/reward/hub | Gymnasium 风格 RL 框架 · 过程奖励模型 · SFT/DPO/GRPO | [GitHub](https://github.com/liuxiaotong/knowlyr-gym) |
+| 发现 | **Radar** | ai-dataset-radar | 多源数据集与基准追踪 · 增量扫描 · 异常告警 | 当前项目 |
+| 分析 | **DataRecipe** | knowlyr-datarecipe | Schema 与 Rubric 解析、成本估算 | [GitHub](https://github.com/knowlyr/data-recipe) |
+| 生产 | **DataSynth** | knowlyr-datasynth | LLM 批量合成 | [GitHub](https://github.com/knowlyr/data-synth) |
+| 生产 | **DataLabel** | knowlyr-datalabel | 轻量标注 | [GitHub](https://github.com/knowlyr/data-label) |
+| 质量 | **DataCheck** | knowlyr-datacheck | 规则验证、重复检测、分布分析 | [GitHub](https://github.com/knowlyr/data-check) |
+| 审计 | **ModelAudit** | knowlyr-modelaudit | 蒸馏检测、模型指纹 | [GitHub](https://github.com/knowlyr/model-audit) |
+| 协商 | **Ensoul** | — | 对抗式多智能体协商 · 持久记忆进化 · MCP 原生 | [GitHub](https://github.com/knowlyr/ensoul) |
+| 身份 | **knowlyr-id** | — | 身份与治理层 | [id.knowlyr.com](https://id.knowlyr.com) |
+| Agent 训练 | **knowlyr-gym** | sandbox/recorder/reward/hub | Gymnasium 风格 RL 框架 · 过程奖励模型 · SFT/DPO/GRPO | [GitHub](https://github.com/knowlyr/knowlyr-gym) |
 
 > DataRecipe 联动详情（评分公式、输出结构、MCP 双服务配置）见 [DataRecipe 文档](docs/datarecipe.md)。
 
@@ -477,7 +477,6 @@ ruff format src/
 
 ## 参考文献
 
-- **Competitive Intelligence** — Kahaner, L., 1997. *Competitive Intelligence: How to Gather, Analyze, and Use Information to Move Your Business to the Top*. Touchstone
 - **OSINT Techniques** — Bazzell, M., 2023. *Open Source Intelligence Techniques*. IntelTechniques — 多源情报采集方法论的参考来源
 - **HuggingFace Hub API** — HuggingFace, 2023. *Hub Python Library Documentation*. [huggingface.co/docs](https://huggingface.co/docs/huggingface_hub/) — 数据集元数据采集的核心 API
 - **Anomaly Detection** — Chandola, V. et al., 2009. *Anomaly Detection: A Survey.* ACM Computing Surveys, 41(3) — 异常检测规则设计的理论基础
@@ -493,5 +492,5 @@ ruff format src/
 ---
 
 <div align="center">
-<sub><a href="https://github.com/liuxiaotong">knowlyr</a> — 面向 AI 训练数据的多源竞争情报引擎</sub>
+<sub><a href="https://github.com/knowlyr">knowlyr</a> — 面向 AI 训练数据的多源研究追踪引擎</sub>
 </div>
