@@ -30,6 +30,8 @@
 
 [摘要](#摘要) · [问题陈述](#问题陈述) · [形式化框架](#形式化框架) · [系统架构](#系统架构) · [核心创新](#核心创新) · [快速开始](#快速开始) · [CLI 参考](#cli-参考) · [REST API 与仪表盘](#rest-api-与仪表盘) · [MCP 服务器](#mcp-服务器) · [Claude Code 技能](#claude-code-技能) · [数据源](#数据源) · [生态系统](#生态系统) · [参考文献](#参考文献)
 
+[Knowlyr 数据半衰期观测台](https://knowlyr.com/insights/#sec-halflife-observatory) · [AI Dataset Radar 开源项目介绍](https://knowlyr.com/opensource/ai-dataset-radar.html)
+
 </div>
 
 ---
@@ -50,7 +52,7 @@
 
 | 根本性问题 | 形式化定义 | 传统方法的局限 | Radar 的方法 |
 |:---|:---|:---|:---|
-| **信息不对称** | 竞争对手的数据发布分散于 HF / GitHub / 博客 / 论文 / 评测曲线 / 公开招聘板，无单一视图 | RSS 订阅覆盖率 < 30%，手动浏览效率 $O(n)$ | 6 大活跃源 319+ 目标统一采集，aiohttp 全链路并发 |
+| **信息不对称** | 各机构公开发布的数据分散于 HF / GitHub / 博客 / 论文 / 评测曲线 / 公开招聘板，无单一视图 | RSS 订阅覆盖率 < 30%，手动浏览效率 $O(n)$ | 6 大活跃源 319+ 目标统一采集，aiohttp 全链路并发 |
 | **源碎片化** | 同一组织在不同平台发布不同粒度的信息，缺乏交叉关联 | 各平台独立监控，组织-数据集-论文关系断裂 | 跨源对比矩阵 + 数据集谱系 + 组织关系图谱三维交叉分析 |
 | **被动式监控** | 依赖人工定期检查，异常变化（数据源零产出、数量骤降、组织静默、爆发增长与新增/移除变化）无法及时感知 | 日报/周报模式，延迟 1-7 天 | 7 条基于规则的异常检测 × 4 类别，Email + Webhook 自动推送 |
 | **增量效率** | 全量扫描 API 配额消耗与总数据量成正比，无法提升至小时级频率 | 每次全量拉取，调用量 $\propto N$ | 组织级水位线增量扫描，调用量 $\propto \Delta N$ |
@@ -158,7 +160,7 @@ AI 训练数据的情报来源高度分散——实验室在 HuggingFace 发模�
 | **GitHub** | 51 orgs | AI 实验室 + 中国开源 + 机器人 + 数据供应商 |
 | **论文** | 2 源 | arXiv (cs.CL/AI/LG/CV/RO) + HF Papers |
 | **评测基准曲线** | 11 大公开源 | Epoch AI (CC BY 4.0) + SWE-bench + Every Eval Ever (CC BY 4.0) + ARC Prize + LiveBench 2.0 + Sierra τ-bench / τ-Voice v2 (MIT) + LMArena Agent + Terminal-Bench (Apache 2.0) + OSWorld-V2 (Apache 2.0) + KernelBench (MIT) + CyberGym (Apache 2.0) |
-| **公开需求侧** | 20+ 源 | 20 家公开招聘板 + 海外公开专家标注平台（严格脱敏聚合） |
+| **公开需求侧** | 20+ 源 | 20 家公开招聘板 + 海外公开专家标注平台（匿名聚合统计） |
 
 全异步架构，单次扫描可同时执行 500+ 并发请求，采集延迟由最慢源决定而非源数之和。Playwright 用于需要动态渲染的博客源。
 
@@ -389,7 +391,7 @@ python agent/api.py
 | **GitHub** | 51 orgs | AI 实验室 + 中国开源 + 机器人 + 数据供应商 |
 | **论文** | 2 源 | arXiv (cs.CL/AI/LG/CV/RO) + HF Papers |
 | **评测基准曲线** | 11 大公开源 | Epoch AI (CC BY 4.0) + SWE-bench + Every Eval Ever (CC BY 4.0) + ARC Prize + LiveBench 2.0 + Sierra τ-bench / τ-Voice v2 (MIT) + LMArena Agent + Terminal-Bench (Apache 2.0) + OSWorld-V2 (Apache 2.0) + KernelBench (MIT) + CyberGym (Apache 2.0) |
-| **公开需求侧** | 20+ 源 | 20 家公开招聘板 + 海外公开专家标注平台（严格脱敏聚合） |
+| **公开需求侧** | 20+ 源 | 20 家公开招聘板 + 海外公开专家标注平台（匿名聚合统计） |
 
 > 供应商分类、X 账户明细、数据集分类体系见 [数据源文档](docs/data-sources.md)。输出 JSON Schema 见 [输出规范](docs/schema.md)。
 
