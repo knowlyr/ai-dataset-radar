@@ -30,6 +30,8 @@
 
 [Abstract](#abstract) · [Problem Statement](#problem-statement) · [Formal Framework](#formal-framework) · [Architecture](#architecture) · [Key Innovations](#key-innovations) · [Quick Start](#quick-start) · [CLI Reference](#cli-reference) · [REST API & Dashboard](#rest-api--dashboard) · [MCP Server](#mcp-server) · [Claude Code Skills](#claude-code-skills) · [Data Sources](#data-sources) · [Ecosystem](#ecosystem) · [References](#references)
 
+[Knowlyr Data Half-Life Observatory](https://knowlyr.com/en/insights/#sec-halflife-observatory) · [AI Dataset Radar on knowlyr.com](https://knowlyr.com/en/opensource/ai-dataset-radar.html)
+
 </div>
 
 ---
@@ -50,8 +52,8 @@ Tracking AI training data across sources faces unique engineering challenges -- 
 
 | Root Problem | Formal Definition | Limitations of Traditional Approaches | Radar's Approach |
 |:---|:---|:---|:---|
-| **Information Asymmetry** | Competitor data releases are scattered across HF / GitHub / blogs / papers / eval curves / public job boards with no unified view | RSS subscription coverage < 30%; manual browsing efficiency $O(n)$ | Unified collection across 6 active sources and 319+ targets via aiohttp full-pipeline concurrency |
-| **Source Fragmentation** | The same organization publishes information at different granularities across platforms, lacking cross-correlation | Each platform monitored independently; org-dataset-paper relationships are severed | Competitive matrix + dataset lineage + org relationship graph for three-dimensional cross-analysis |
+| **Information Asymmetry** | Public data releases are scattered across HF / GitHub / blogs / papers / eval curves / public job boards with no unified view | RSS subscription coverage < 30%; manual browsing efficiency $O(n)$ | Unified collection across 6 active sources and 319+ targets via aiohttp full-pipeline concurrency |
+| **Source Fragmentation** | The same organization publishes information at different granularities across platforms, lacking cross-correlation | Each platform monitored independently; org-dataset-paper relationships are severed | Cross-source comparison matrix + dataset lineage + org relationship graph for three-dimensional cross-analysis |
 | **Reactive Monitoring** | Relies on manual periodic checks; anomalous changes (source outages, dataset drops, rapid growth, org changes) cannot be perceived in time | Daily/weekly report mode with 1-7 day delay | 7 rule-based anomaly detection checks across 4 categories with Email + Webhook auto-push |
 | **Incremental Efficiency** | Full-scan API quota consumption is proportional to total data volume, preventing sub-hourly scan frequency | Full pull every time, call volume $\propto N$ | Org-level watermark incremental scanning, call volume $\propto \Delta N$ |
 
@@ -141,7 +143,7 @@ flowchart TD
 | **Detection** | Anomaly Rules · Alert Engine | 7 rules across 4 categories for anomaly detection; fingerprint dedup; Email/Webhook distribution |
 | **Persistence** | Time-Series Store · SQLite Snapshots | Bulk upsert + scoped trend computation; daily snapshots |
 | **Interface** | REST API · MCP Server · Skills · Dashboard | 19 + 19 + 7 agent interfaces + 12-tab web dashboard |
-| **Intelligence** | AI Insights · DataRecipe Integration | LLM-powered analytical report generation; DataRecipe reverse-analysis integration |
+| **Intelligence** | AI Insights · DataRecipe Integration | LLM-powered analytical report generation; DataRecipe dataset analysis integration |
 
 ---
 
@@ -158,7 +160,7 @@ Intelligence sources for AI training data are highly dispersed -- labs publish m
 | **GitHub** | 51 orgs | AI labs + Chinese open-source + robotics + data vendors |
 | **Papers** | 2 sources | arXiv (cs.CL/AI/LG/CV/RO) + HF Papers |
 | **Benchmark Curves** | 11 public sources | Epoch AI (CC BY 4.0) + SWE-bench + Every Eval Ever (CC BY 4.0) + ARC Prize + LiveBench 2.0 + Sierra τ-bench / τ-Voice v2 (MIT) + LMArena Agent + Terminal-Bench (Apache 2.0) + OSWorld-V2 (Apache 2.0) + KernelBench (MIT) + CyberGym (Apache 2.0) |
-| **Public Demand Side** | 20+ sources | 20 public job boards + an overseas expert marketplace (strictly anonymized) |
+| **Public Demand Side** | 20+ sources | 20 public job boards + an overseas expert marketplace (anonymized aggregates) |
 
 Fully asynchronous architecture capable of executing 500+ concurrent requests per scan, with collection latency determined by the slowest source rather than the sum of all sources. Playwright is used for blog sources requiring dynamic rendering.
 
@@ -389,7 +391,7 @@ Type `/` in Claude Code to invoke. Covers the complete research tracking workflo
 | **GitHub** | 51 orgs | AI labs + Chinese open-source + robotics + data vendors |
 | **Papers** | 2 sources | arXiv (cs.CL/AI/LG/CV/RO) + HF Papers |
 | **Benchmark Curves** | 11 public sources | Epoch AI (CC BY 4.0) + SWE-bench + Every Eval Ever (CC BY 4.0) + ARC Prize + LiveBench 2.0 + Sierra τ-bench / τ-Voice v2 (MIT) + LMArena Agent + Terminal-Bench (Apache 2.0) + OSWorld-V2 (Apache 2.0) + KernelBench (MIT) + CyberGym (Apache 2.0) |
-| **Public Demand Side** | 20+ sources | 20 public job boards + an overseas expert marketplace (strictly anonymized) |
+| **Public Demand Side** | 20+ sources | 20 public job boards + an overseas expert marketplace (anonymized aggregates) |
 
 > Vendor taxonomy, X account details, and dataset classification system available in [Data Sources Documentation](docs/data-sources.md). Output JSON Schema available in [Schema Specification](docs/schema.md).
 
