@@ -591,7 +591,7 @@ def test_analyze_insights_codex_failure_does_not_fall_back_or_leak_secrets(monke
         monkeypatch.delenv(var, raising=False)
     _set_all_anthropic_env(monkeypatch)
     monkeypatch.setenv("SENTINEL_CODEX_API_KEY", "kly-proxy-CODEX-SECRET-123")
-    monkeypatch.setenv("INSIGHTS_OPENAI_MODEL", "gpt-6.1-sol")
+    monkeypatch.setenv("INSIGHTS_OPENAI_MODEL", "gpt-6.3-astra")
 
     configs = analyze_insights.detect_api_configs()
     assert [c["provider"] for c in configs] == ["openai_compatible"]
@@ -619,7 +619,7 @@ def test_analyze_insights_codex_failure_does_not_fall_back_or_leak_secrets(monke
         )
 
     # 403 is not retried and there is no second route to switch to.
-    assert calls == ["gpt-6.1-sol"]
+    assert calls == ["gpt-6.3-astra"]
     assert not poisoned_anthropic.mock_calls
 
     # A stray non-Codex route handed in by a caller is refused, not called.
@@ -659,14 +659,14 @@ def test_analyze_insights_model_override_never_sends_claude_names_to_codex(monke
         "provider": "openai_compatible",
         "base_url": "https://sentinel.knowlyr.com/v1",
         "api_key": "kly-proxy-test",
-        "model": "gpt-6.1-sol",
+        "model": "gpt-6.3-astra",
         "source": "Codex route",
     }
 
     _, _, used = analyze_insights.invoke_insights_model(
         [route], system_prompt="s", user_message="m", requested_model="claude-opus-4-20250514", max_tokens=16
     )
-    assert used == "gpt-6.1-sol"
+    assert used == "gpt-6.3-astra"
     _, _, used = analyze_insights.invoke_insights_model(
         [route], system_prompt="s", user_message="m", requested_model="gpt-7-test", max_tokens=16
     )
@@ -674,8 +674,8 @@ def test_analyze_insights_model_override_never_sends_claude_names_to_codex(monke
     _, _, used = analyze_insights.invoke_insights_model(
         [route], system_prompt="s", user_message="m", requested_model=None, max_tokens=16
     )
-    assert used == "gpt-6.1-sol"
-    assert calls == ["gpt-6.1-sol", "gpt-7-test", "gpt-6.1-sol"]
+    assert used == "gpt-6.3-astra"
+    assert calls == ["gpt-6.3-astra", "gpt-7-test", "gpt-6.3-astra"]
 
 
 def test_weekly_insights_workflow_has_no_anthropic_key():
@@ -754,10 +754,18 @@ def test_run_weekly_sh_commits_all_required_assets_and_never_mutates_existing_pr
     ):
         assert expected in script, f"Missing expected entry in run_weekly.sh: {expected}"
 
-    # Must never force-push, close, or edit existing PRs
+    # Must never force-push or close existing PRs; the only permitted `gh pr edit`
+    # is stripping `auto-weekly-brief` when safety conditions fail on a resumed PR.
     assert "--force" not in script.replace("worktree remove --force", "")
     assert "gh pr close" not in script
-    assert "gh pr edit" not in script
+    pr_edit_lines = [line.strip() for line in script.splitlines() if "gh pr edit" in line]
+    assert pr_edit_lines
+    assert all("--remove-label auto-weekly-brief" in line for line in pr_edit_lines)
+    assert not any(
+        flag in line
+        for line in pr_edit_lines
+        for flag in ("--title", "--body", "--base", "--add-label")
+    )
 
 
 def test_recent_issues_duplicate_warnings_are_non_blocking(tmp_path):

@@ -340,7 +340,7 @@ def test_build_pr_opened_card_and_cli_dry_run(tmp_path):
         "counts_brief": "数据集 109 / 论文 27 / 博客 303 / 仓库 197",
         "verify": {"short_status": "首次通过"},
         "warnings": [],
-        "llm_writing": "Codex route (https://sentinel.knowlyr.com/v1) / gpt-6.1-sol",
+        "llm_writing": "Codex route (https://sentinel.knowlyr.com/v1) / gpt-6.3-astra",
         "changes": {"summary": "对比上期 2026-12-12；Download Movers 5 条"},
         "needs_attention": False,
     }
@@ -525,3 +525,211 @@ def test_build_pr_opened_card_shows_website_pytest_drops_and_duplicates():
     )
     assert card_pass["header"]["template"] == "blue"
     assert "官网 CI 预检：通过（12 passed in 1.2s）" in card_pass["elements"][0]["text"]["content"]
+
+
+def test_build_pr_opened_card_controller_merge_clean_and_blocked(tmp_path):
+    summary_auto = {
+        "window": {"label": "2026-12-26 至 2027-01-02（7 天，实时）"},
+        "source_status": "正常（无自动降级）",
+        "counts_brief": "数据集 120 / 论文 30 / 博客 280 / 仓库 190",
+        "verify": {"short_status": "首次通过"},
+        "warnings": [],
+        "website_pytest": {"status": "passed", "summary_line": "42 passed in 2.1s"},
+        "llm_writing": "Codex route (https://sentinel.knowlyr.com/v1) / gpt-6.3-astra",
+        "changes": {"summary": "对比上期 2026-12-26；Download Movers 5 条"},
+        "publish_mode": "controller_merge",
+        "auto_publish_eligible": True,
+        "needs_human": False,
+        "needs_attention": False,
+    }
+    card_auto = build_pr_opened_card(
+        week="W45",
+        title="自动发布标题",
+        pr_url="https://github.com/liuxiaotong/knowlyr-website/pull/350",
+        report_date="2027-01-02",
+        summary=summary_auto,
+    )
+    assert card_auto["header"]["template"] == "blue"
+    assert card_auto["header"]["title"]["content"] == "情报周刊 W45 已提交自动发布"
+    content = card_auto["elements"][0]["text"]["content"]
+    assert "已提交自动发布" in content
+    assert "等待官网 CI 自动合并上线" in content
+    assert "auto-weekly-brief" in content
+    assert "待审稿" not in card_auto["header"]["title"]["content"]
+    assert "待审稿" not in content
+    assert "待刘凯确认合并" not in content
+    assert "`" not in content
+    assert "\n- " not in content
+
+    # Draft PR in controller_merge mode escalates in RED for Kai intervention.
+    card_draft = build_pr_opened_card(
+        week="W45",
+        title="软告警标题",
+        pr_url="https://github.com/liuxiaotong/knowlyr-website/pull/351",
+        summary={
+            **summary_auto,
+            "is_draft": True,
+            "needs_human": True,
+            "auto_publish_eligible": False,
+            "soft_warnings": ["[UPDATED_AS_NEW_RELEASE] 某条目日期归属存疑"],
+            "auto_publish_block_reasons": ["软告警触发 Draft PR", "带有 needs-human 标签"],
+        },
+    )
+    assert card_draft["header"]["template"] == "red"
+    assert "需刘凯介入" in card_draft["header"]["title"]["content"]
+    draft_content = card_draft["elements"][0]["text"]["content"]
+    assert "未打 auto-weekly-brief 标签" in draft_content
+    assert "请刘凯介入" in draft_content
+
+    # needs-human (non-draft) in controller_merge mode escalates in RED.
+    card_nh = build_pr_opened_card(
+        week="W45",
+        title="人工介入标题",
+        pr_url="https://github.com/liuxiaotong/knowlyr-website/pull/352",
+        summary={
+            **summary_auto,
+            "needs_human": True,
+            "auto_publish_eligible": False,
+            "auto_publish_block_reasons": ["带有 needs-human 标签"],
+        },
+    )
+    assert card_nh["header"]["template"] == "red"
+    assert "needs-human" in card_nh["header"]["title"]["content"]
+    assert "未打 auto-weekly-brief 标签" in card_nh["elements"][0]["text"]["content"]
+
+    # Website precheck failure (including pytest exit=5) escalates in RED.
+    card_fail = build_pr_opened_card(
+        week="W45",
+        title="预检失败",
+        pr_url="https://github.com/liuxiaotong/knowlyr-website/pull/353",
+        summary={
+            **summary_auto,
+            "website_pytest": {"status": "failed", "exit_code": 5},
+            "auto_publish_eligible": False,
+            "auto_publish_block_reasons": ["官网 CI 预检未收集到测试用例（exit=5）"],
+        },
+    )
+    assert card_fail["header"]["template"] == "red"
+    assert "官网预检失败" in card_fail["header"]["title"]["content"]
+    assert "未收集到测试用例，exit=5" in card_fail["elements"][0]["text"]["content"]
+
+    # Website precheck skipped is NOT treated as a real pass -> RED.
+    card_skip = build_pr_opened_card(
+        week="W45",
+        title="预检跳过",
+        pr_url="https://github.com/liuxiaotong/knowlyr-website/pull/354",
+        summary={
+            **summary_auto,
+            "website_pytest": {"status": "skipped"},
+            "auto_publish_eligible": True,  # fail-closed even if caller passed True
+            "auto_publish_block_reasons": ["官网 CI 预检被跳过，不视为真实通过"],
+        },
+    )
+    assert card_skip["header"]["template"] == "red"
+    assert "不视为真实通过" in card_skip["elements"][0]["text"]["content"]
+
+    # CLI dry-run supports --publish-mode controller_merge & --auto-publish-eligible.
+    summary_file = tmp_path / "summary_auto.json"
+    summary_file.write_text(json.dumps(summary_auto, ensure_ascii=False), encoding="utf-8")
+    root = Path(__file__).resolve().parents[1]
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "scripts/insights_pr_watch_cli.py",
+            "--dry-run",
+            "opened",
+            "--week",
+            "W45",
+            "--title",
+            "自动发布标题",
+            "--pr-url",
+            "https://github.com/liuxiaotong/knowlyr-website/pull/350",
+            "--date",
+            "2027-01-02",
+            "--summary-json",
+            str(summary_file),
+            "--publish-mode",
+            "controller_merge",
+            "--auto-publish-eligible",
+            "true",
+            "--needs-human",
+            "false",
+        ],
+        cwd=root,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "情报周刊 W45 已提交自动发布" in proc.stdout
+    assert "等待官网 CI 自动合并上线" in proc.stdout
+    assert "待审稿" not in proc.stdout
+    assert "未发送" in proc.stdout
+
+
+def test_auto_weekly_brief_stale_and_merge_failure_detection():
+    now = datetime(2027, 1, 2, 6, 0, 0, tzinfo=timezone.utc)
+
+    # An auto-weekly-brief PR missing linrui-review MUST NOT say "待刘凯确认合并".
+    # If CI/merge controller are green yet it is still open >= 2h, it escalates in RED as stalled/merge failed.
+    stalled_auto = make_pr(
+        number=360,
+        title="前沿洞察 W45：测试自动发布滞留",
+        createdAt="2027-01-02T03:00:00Z",  # 3h old (< 24h normal, >= 2h urgent)
+        labels=[{"name": "auto-weekly-brief"}],
+        mergeable="MERGEABLE",
+        mergeStateStatus="CLEAN",
+        statusCheckRollup=[
+            {"name": "check", "workflowName": "CI", "status": "COMPLETED", "conclusion": "SUCCESS"},
+            {"name": "control", "workflowName": "Merge Controller", "status": "COMPLETED", "conclusion": "SUCCESS"},
+        ],
+    )
+    assert should_notify_pr(stalled_auto, min_hours=24, urgent_min_hours=2, now=now) is True
+    reasons = determine_blockers(stalled_auto)
+    assert "待刘凯确认合并" not in reasons
+    assert any("auto-weekly-brief" in r and "Merge Controller" in r for r in reasons)
+
+    card_stalled = build_card([stalled_auto], {360: reasons}, now=now)
+    assert card_stalled["header"]["template"] == "red"
+    assert "自动发布滞留/合并失败" in card_stalled["header"]["title"]["content"]
+    content = card_stalled["elements"][0]["text"]["content"]
+    assert "待刘凯确认合并" not in content
+    assert "auto-weekly-brief" in content
+    assert "`" not in content
+    assert "\n- " not in content
+
+    # Fresh auto-weekly-brief PR (1h old) does not false-alarm before urgent_min_hours.
+    fresh_auto = make_pr(
+        number=361,
+        createdAt="2027-01-02T05:00:00Z",
+        labels=[{"name": "auto-weekly-brief"}],
+    )
+    assert should_notify_pr(fresh_auto, min_hours=24, urgent_min_hours=2, now=now) is False
+
+    # Auto-weekly-brief PR with CI failure reports the CI failure and escalates in RED.
+    failed_ci_auto = make_pr(
+        number=362,
+        createdAt="2027-01-02T03:00:00Z",
+        labels=[{"name": "auto-weekly-brief"}],
+        statusCheckRollup=[
+            {"name": "check", "workflowName": "CI", "status": "COMPLETED", "conclusion": "FAILURE"},
+        ],
+    )
+    ci_reasons = determine_blockers(failed_ci_auto)
+    assert "待刘凯确认合并" not in ci_reasons
+    assert any("CI 检查没过" in r and "CI/check" in r for r in ci_reasons)
+    assert build_card([failed_ci_auto], {362: ci_reasons}, now=now)["header"]["template"] == "red"
+
+    # Auto-weekly-brief PR with needs-human label reports the blocking label and escalates in RED.
+    blocked_auto = make_pr(
+        number=363,
+        createdAt="2027-01-02T03:00:00Z",
+        labels=[{"name": "auto-weekly-brief"}, {"name": "needs-human"}],
+    )
+    blk_reasons = determine_blockers(blocked_auto)
+    assert any("needs-human" in r and "阻塞标签" in r for r in blk_reasons)
+    assert build_card([blocked_auto], {363: blk_reasons}, now=now)["header"]["template"] == "red"
+
+    # CLI fetch_open_prs / fetch_pr request labels from gh so auto-weekly-brief is visible.
+    cli_src = (Path(__file__).resolve().parents[1] / "scripts" / "insights_pr_watch_cli.py").read_text(encoding="utf-8")
+    assert "isDraft,labels,mergeable" in cli_src

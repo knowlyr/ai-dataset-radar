@@ -87,7 +87,7 @@ def test_chat_completion_streams_and_logs_error_body(monkeypatch, capsys):
         analyze_insights._openai_chat_completion(
             "https://sentinel.knowlyr.com/v1",
             "kly-proxy-SECRET",
-            "gpt-6.1-sol",
+            "gpt-6.3-astra",
             "sys",
             "user",
             128,
@@ -175,7 +175,7 @@ def test_transient_retry_classification_and_backoff(monkeypatch):
         "provider": "openai_compatible",
         "base_url": "https://sentinel.knowlyr.com/v1",
         "api_key": "kly-proxy-test",
-        "model": "gpt-6.1-sol",
+        "model": "gpt-6.3-astra",
         "source": "Codex route",
     }
     result, _, _ = analyze_insights.invoke_insights_model(
@@ -226,7 +226,7 @@ def test_analyze_insights_main_injects_recent_three_issues(tmp_path, monkeypatch
 
     def fake_invoke(configs, *, system_prompt, user_message, requested_model, max_tokens):
         captured["user_message"] = user_message
-        return "### 1. 关键发现\nok", configs[0], "gpt-6.1-sol"
+        return "### 1. 关键发现\nok", configs[0], "gpt-6.3-astra"
 
     monkeypatch.setenv("SENTINEL_CODEX_API_KEY", "kly-proxy-test")
     monkeypatch.setattr(analyze_insights, "invoke_insights_model", fake_invoke)

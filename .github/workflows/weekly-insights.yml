@@ -54,9 +54,9 @@ jobs:
       # Insight writing and EN translation only use the Sentinel Codex route.
       SENTINEL_CODEX_API_KEY: ${{ secrets.SENTINEL_CODEX_API_KEY }}
       # Upstream Codex (ChatGPT account) rejects gpt-5.5/gpt-5.4 with
-      # model_not_found since late Oct 2026; gpt-6.1-sol is accepted.
-      INSIGHTS_OPENAI_MODEL: gpt-6.1-sol
-      OPENAI_MODEL: gpt-6.1-sol
+      # model_not_found since late Oct 2026; use gpt-6.3-astra for writing and EN translation.
+      INSIGHTS_OPENAI_MODEL: gpt-6.3-astra
+      OPENAI_MODEL: gpt-6.3-astra
       RADAR_DIR: ${{ github.workspace }}
       WEBSITE_DIR: ${{ github.workspace }}/website
       WEBSITE_REPO: liuxiaotong/knowlyr-website
@@ -204,7 +204,12 @@ jobs:
           python -m venv "$RUNNER_TEMP/weekly-venv"
           "$RUNNER_TEMP/weekly-venv/bin/pip" install --upgrade pip
           "$RUNNER_TEMP/weekly-venv/bin/pip" install -r requirements.txt
-          "$RUNNER_TEMP/weekly-venv/bin/pip" install jinja2 mistune bleach tinycss2 pillow "qrcode[pil]" pytest
+          "$RUNNER_TEMP/weekly-venv/bin/pip" install \
+            jinja2 pyyaml mistune bleach tinycss2 pillow \
+            "qrcode[pil]>=7.4.2" \
+            "pytest>=8.0" "pytest-xdist>=3.6" \
+            "fastapi>=0.115.0" "uvicorn>=0.32.0" "pydantic>=2.9.0" \
+            "httpx>=0.27.0" "cryptography>=43.0.0"
           "$RUNNER_TEMP/weekly-venv/bin/python" -m playwright install --with-deps chromium
 
       - name: Find previous live scan state
@@ -320,14 +325,19 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "${{ steps.run_mode.outputs.is_resume }}" == "true" ]]; then
-            args=("${{ steps.restore_resume.outputs.resume_date }}" --skip-scan --no-auto-merge)
+            if [[ "${{ steps.restore_resume.outputs.is_backfill }}" == "true" ]]; then
+              args=("${{ steps.restore_resume.outputs.resume_date }}" --skip-scan --no-auto-merge)
+            else
+              args=("${{ steps.restore_resume.outputs.resume_date }}" --skip-scan --controller-merge)
+            fi
           else
-            args=(--no-auto-merge)
+            if [[ -n "${{ inputs.window_start }}" && -n "${{ inputs.window_end }}" ]]; then
+              args=(--no-auto-merge --window-start="${{ inputs.window_start }}" --window-end="${{ inputs.window_end }}")
+            else
+              args=(--controller-merge)
+            fi
             if [[ "${{ inputs.with_recipe || 'false' }}" == "true" ]]; then
               args+=(--with-recipe)
-            fi
-            if [[ -n "${{ inputs.window_start }}" && -n "${{ inputs.window_end }}" ]]; then
-              args+=(--window-start="${{ inputs.window_start }}" --window-end="${{ inputs.window_end }}")
             fi
           fi
           if [[ -n "${{ inputs.week_offset }}" ]]; then
