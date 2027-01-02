@@ -158,7 +158,11 @@ def test_weekly_insights_workflow_state_persistence_contract() -> None:
     assert wf["permissions"] == {"contents": "read", "actions": "read"}
     assert "actions/cache" not in raw
     assert "ANTHROPIC" not in raw.upper()
+    assert "--controller-merge" in raw
     assert "--no-auto-merge" in raw
+    assert "--admin" not in raw
+    assert wf["jobs"]["generate"]["env"]["INSIGHTS_OPENAI_MODEL"] == "gpt-6.3-astra"
+    assert wf["jobs"]["generate"]["env"]["OPENAI_MODEL"] == "gpt-6.3-astra"
 
     steps = wf["jobs"]["generate"]["steps"]
     by_name = {s["name"]: s for s in steps}
@@ -207,11 +211,30 @@ def test_weekly_insights_workflow_state_persistence_contract() -> None:
     assert "is_resume == 'true'" in restore_resume["if"]
 
     gen_run = by_name["Generate and open the website PR"]["run"]
+    assert "--skip-scan --controller-merge" in gen_run
     assert "--skip-scan --no-auto-merge" in gen_run
+    assert "args=(--controller-merge)" in gen_run
+    assert "args=(--no-auto-merge --window-start=" in gen_run
     assert "weekly-run.log" in gen_run
 
     install_run = by_name["Install radar and website dependencies"]["run"]
-    assert "pytest" in install_run
+    for dep in (
+        "jinja2",
+        "pyyaml",
+        "mistune",
+        "bleach",
+        "tinycss2",
+        "pillow",
+        "qrcode[pil]>=7.4.2",
+        "pytest>=8.0",
+        "pytest-xdist>=3.6",
+        "fastapi>=0.115.0",
+        "uvicorn>=0.32.0",
+        "pydantic>=2.9.0",
+        "httpx>=0.27.0",
+        "cryptography>=43.0.0",
+    ):
+        assert dep in install_run, dep
 
     evidence_path = by_name["Upload generation evidence"]["with"]["path"]
     for pattern in (

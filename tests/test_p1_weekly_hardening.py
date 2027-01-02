@@ -42,7 +42,7 @@ def test_sentinel_probe_success_and_fast_failure_without_secret_leak() -> None:
             "provider": "openai_compatible",
             "base_url": "https://sentinel.knowlyr.com/v1",
             "api_key": "kly-proxy-test-placeholder",
-            "model": "gpt-6.1-sol",
+            "model": "gpt-6.3-astra",
             "source": "Codex route (https://sentinel.knowlyr.com/v1)",
         }
     ]
@@ -50,7 +50,7 @@ def test_sentinel_probe_success_and_fast_failure_without_secret_leak() -> None:
     with patch.object(analyze_insights, "_openai_chat_completion", return_value="OK") as mock_call:
         ok, detail = analyze_insights.probe_sentinel_codex(cfg, timeout=5.0, max_tokens=10)
         assert ok is True
-        assert "gpt-6.1-sol" in detail
+        assert "gpt-6.3-astra" in detail
         _, kwargs = mock_call.call_args
         assert kwargs["max_tokens"] == 10
         assert kwargs["timeout"] == 5.0

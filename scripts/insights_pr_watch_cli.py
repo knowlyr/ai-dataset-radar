@@ -17,8 +17,9 @@ Two modes:
           open a website PR. Used by .github/workflows/weekly-insights.yml.
 
   opened  Notifies Kai on the same day a new weekly insights PR is opened so
-          review does not wait for the next stale-PR watch cycle. Used by
-          run_weekly.sh's publish_via_pr() when --no-auto-merge is set.
+          auto-publish submission or manual review status is visible right away.
+          Used by run_weekly.sh's publish_via_pr() when --controller-merge or
+          --no-auto-merge is set.
 
 Sending is delegated to scripts/notify_feishu_card.sh so that all
 tenant_access_token / HTTP concerns stay in one place. A send failure never
@@ -87,7 +88,7 @@ def fetch_open_prs(repo: str) -> list:
             "--limit",
             "100",
             "--json",
-            "number,title,url,createdAt,updatedAt,state,isDraft,mergeable,"
+            "number,title,url,createdAt,updatedAt,state,isDraft,labels,mergeable,"
             "mergeStateStatus,reviewDecision,statusCheckRollup",
         ]
     )
@@ -102,7 +103,7 @@ def fetch_pr(repo: str, number: int) -> dict:
             "--repo",
             repo,
             "--json",
-            "number,title,url,createdAt,updatedAt,state,isDraft,mergeable,"
+            "number,title,url,createdAt,updatedAt,state,isDraft,labels,mergeable,"
             "mergeStateStatus,reviewDecision,statusCheckRollup",
         ]
     )
@@ -173,6 +174,17 @@ def cmd_failure(args: argparse.Namespace) -> int:
     return rc
 
 
+def _parse_optional_bool(raw: str | None) -> bool | None:
+    if raw is None or raw == "":
+        return None
+    low = str(raw).strip().lower()
+    if low in {"1", "true", "yes"}:
+        return True
+    if low in {"0", "false", "no"}:
+        return False
+    return None
+
+
 def cmd_opened(args: argparse.Namespace) -> int:
     summary = {}
     if args.summary_json:
@@ -190,6 +202,10 @@ def cmd_opened(args: argparse.Namespace) -> int:
         pr_url=args.pr_url,
         report_date=args.date,
         summary=summary,
+        publish_mode=args.publish_mode or None,
+        auto_publish_eligible=_parse_optional_bool(args.auto_publish_eligible),
+        needs_human=_parse_optional_bool(args.needs_human),
+        auto_publish_block_reasons=args.auto_publish_block_reason or None,
     )
     rc = send_card(card, args.sender, dry_run=args.dry_run)
     if rc != 0 and not args.dry_run:
@@ -399,6 +415,28 @@ def build_parser() -> argparse.ArgumentParser:
     opened.add_argument("--pr-url", required=True, help="Opened PR URL")
     opened.add_argument("--date", default="", help="Report date YYYY-MM-DD")
     opened.add_argument("--summary-json", default="", help="Optional review summary JSON from publish_pr_body.py")
+    opened.add_argument(
+        "--publish-mode",
+        choices=("manual", "controller_merge"),
+        default="",
+        help="Optional publish mode override (defaults to summary JSON or manual)",
+    )
+    opened.add_argument(
+        "--auto-publish-eligible",
+        default="",
+        help="Optional true/false override indicating whether auto-weekly-brief label was applied",
+    )
+    opened.add_argument(
+        "--needs-human",
+        default="",
+        help="Optional true/false override indicating whether needs-human label was applied",
+    )
+    opened.add_argument(
+        "--auto-publish-block-reason",
+        action="append",
+        default=[],
+        help="Optional reason(s) why auto-weekly-brief was withheld",
+    )
     opened.set_defaults(func=cmd_opened)
 
     freshness = sub.add_parser(

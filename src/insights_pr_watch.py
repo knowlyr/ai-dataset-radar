@@ -19,6 +19,11 @@ WEEK_TITLE_RE = re.compile(r"^前沿洞察\s*(W\d+)\s*[：:]")
 WEEK_NUM_RE = re.compile(r"(?:^|-)W(\d+)$", re.IGNORECASE)
 
 REQUIRED_CONTEXT = "linrui-review"
+AUTO_WEEKLY_BRIEF_LABEL = "auto-weekly-brief"
+NEEDS_HUMAN_LABEL = "needs-human"
+BLOCKING_LABELS = frozenset(
+    {"do-not-merge", "needs-human", "security-review-required", "migration-risk"}
+)
 DEFAULT_URGENT_MIN_HOURS = 2.0
 DEFAULT_SNAPSHOT_WARN_DAYS = 5
 DEFAULT_SNAPSHOT_CRITICAL_DAYS = 8
@@ -92,6 +97,23 @@ def has_ci_failure_or_conflict(pr: Dict[str, Any]) -> bool:
     return False
 
 
+def _pr_label_names(pr: Mapping[str, Any]) -> set[str]:
+    names: set[str] = set()
+    for lbl in pr.get("labels") or []:
+        if isinstance(lbl, Mapping):
+            name = str(lbl.get("name") or "").strip().lower()
+        else:
+            name = str(lbl or "").strip().lower()
+        if name:
+            names.add(name)
+    return names
+
+
+def is_auto_weekly_brief_pr(pr: Mapping[str, Any]) -> bool:
+    """True when the PR carries the ``auto-weekly-brief`` auto-publish label."""
+    return AUTO_WEEKLY_BRIEF_LABEL in _pr_label_names(pr)
+
+
 def should_notify_pr(
     pr: Dict[str, Any],
     *,
@@ -101,15 +123,17 @@ def should_notify_pr(
 ) -> bool:
     """True when an open, non-draft PR meets either the normal or urgent watch threshold.
 
-    PRs with CI failures or merge conflicts use the shorter ``urgent_min_hours``
-    threshold (default 2 hours) so they do not wait a full 24 hours before alerting.
+    PRs with CI failures, merge conflicts, or the ``auto-weekly-brief`` auto-publish
+    label use the shorter ``urgent_min_hours`` threshold (default 2 hours) so stalled
+    auto-merges or broken PRs do not wait a full 24 hours before alerting.
     """
     if pr.get("state") != "OPEN":
         return False
     if pr.get("isDraft"):
         return False
     age = hours_open(pr, now=now)
-    threshold = min(min_hours, urgent_min_hours) if has_ci_failure_or_conflict(pr) else min_hours
+    urgent = has_ci_failure_or_conflict(pr) or is_auto_weekly_brief_pr(pr)
+    threshold = min(min_hours, urgent_min_hours) if urgent else min_hours
     return age >= threshold
 
 
@@ -124,28 +148,52 @@ def determine_blockers(pr: Dict[str, Any], required_context: str = REQUIRED_CONT
     """Return a list of human-readable (Chinese) reasons this PR is stuck.
 
     Looks at:
-      - the required status check (missing / failed / pending)
-      - other CI checks that failed
+      - blocking labels (needs-human / do-not-merge / etc.)
+      - the required status check (for manual PRs; skipped when missing on
+        ``auto-weekly-brief`` PRs which bypass ``linrui-review`` via Merge Controller)
+      - other CI checks that failed (or stayed pending on an auto-publish PR)
       - merge conflicts (mergeable == CONFLICTING, or mergeStateStatus == DIRTY)
       - reviewDecision == CHANGES_REQUESTED
-    Falls back to a generic "其他" reason if none of the above apply but the
+    Falls back to a clear lane-specific reason if none of the above apply but the
     PR is still open past the staleness threshold (caller decides that).
     """
     reasons: List[str] = []
     rollup = pr.get("statusCheckRollup") or []
+    labels = _pr_label_names(pr)
+    is_auto = AUTO_WEEKLY_BRIEF_LABEL in labels
+    blocking = sorted(labels & BLOCKING_LABELS)
+
+    if blocking:
+        joined = "、".join(blocking)
+        if is_auto:
+            reasons.append(f"存在阻塞标签（{joined}），自动合并已暂停，需刘凯介入")
+        else:
+            reasons.append(f"存在阻塞标签（{joined}），需刘凯介入")
 
     required = find_check(rollup, required_context)
-    if required is None:
-        reasons.append("待刘凯确认合并")
+    if is_auto:
+        # auto-weekly-brief PRs bypass linrui-review via Merge Controller; missing
+        # linrui-review is expected and must not be reported as "待刘凯确认合并".
+        if required is not None:
+            conclusion = (required.get("conclusion") or "").upper()
+            state = (required.get("state") or "").upper()
+            status = (required.get("status") or "").upper()
+            if conclusion in FAILING_CONCLUSIONS or state in FAILING_STATES:
+                reasons.append("审查检查没通过，自动合并受阻，需刘凯介入")
+            elif status in PENDING_STATUSES or (status == "COMPLETED" and not conclusion and state != "SUCCESS"):
+                reasons.append("审查检查仍在进行中，等待完成后自动合并")
     else:
-        conclusion = (required.get("conclusion") or "").upper()
-        state = (required.get("state") or "").upper()
-        status = (required.get("status") or "").upper()
-        if conclusion in FAILING_CONCLUSIONS or state in FAILING_STATES:
-            reasons.append("审查检查没通过，待刘凯确认合并")
-        elif status in PENDING_STATUSES or (status == "COMPLETED" and not conclusion and state != "SUCCESS"):
-            reasons.append("审查中，待刘凯确认合并")
-        # else: required check present and SUCCESS -> not a blocker
+        if required is None:
+            reasons.append("待刘凯确认合并")
+        else:
+            conclusion = (required.get("conclusion") or "").upper()
+            state = (required.get("state") or "").upper()
+            status = (required.get("status") or "").upper()
+            if conclusion in FAILING_CONCLUSIONS or state in FAILING_STATES:
+                reasons.append("审查检查没通过，待刘凯确认合并")
+            elif status in PENDING_STATUSES or (status == "COMPLETED" and not conclusion and state != "SUCCESS"):
+                reasons.append("审查中，待刘凯确认合并")
+            # else: required check present and SUCCESS -> not a blocker
 
     for check in rollup:
         if not isinstance(check, Mapping):
@@ -155,21 +203,32 @@ def determine_blockers(pr: Dict[str, Any], required_context: str = REQUIRED_CONT
             continue
         conclusion = (check.get("conclusion") or "").upper()
         state = (check.get("state") or "").upper()
+        status = (check.get("status") or "").upper()
+        workflow = check.get("workflowName") or ""
+        label = f"{workflow}/{name}" if workflow else name
         if conclusion in FAILING_CONCLUSIONS or state in FAILING_STATES:
-            workflow = check.get("workflowName") or ""
-            label = f"{workflow}/{name}" if workflow else name
             reasons.append(f"CI 检查没过：{label}（{conclusion or state}）")
+        elif is_auto and status in PENDING_STATUSES:
+            reasons.append(f"CI 检查长时间未完成：{label}（{status}）")
 
     mergeable = (pr.get("mergeable") or "").upper()
     merge_state = (pr.get("mergeStateStatus") or "").upper()
     if mergeable == "CONFLICTING" or merge_state == "DIRTY":
-        reasons.append("有合并冲突，需要 rebase/解决冲突")
+        if is_auto:
+            reasons.append("有合并冲突，自动合并失败，需要 rebase/解决冲突")
+        else:
+            reasons.append("有合并冲突，需要 rebase/解决冲突")
 
     if (pr.get("reviewDecision") or "").upper() == "CHANGES_REQUESTED":
         reasons.append("有 reviewer 提了修改意见（request changes），还没处理")
 
     if not reasons:
-        reasons.append("其他：没发现失败检查/冲突/修改意见，但一直没合，可能是没指定 reviewer 或人工卡住了")
+        if is_auto:
+            reasons.append(
+                "自动发布通道（auto-weekly-brief）滞留/合并失败：未发现明显 CI 失败或冲突，请检查官网 Merge Controller 日志并介入处理"
+            )
+        else:
+            reasons.append("其他：没发现失败检查/冲突/修改意见，但一直没合，可能是没指定 reviewer 或人工卡住了")
 
     return reasons
 
@@ -183,6 +242,22 @@ def format_hours(hours: float) -> str:
 
 def _severity_template(hours: float) -> str:
     return "red" if hours >= 72 else "orange"
+
+
+def _card_severity_template(stale_prs: List[Dict[str, Any]], now: Optional[datetime] = None) -> str:
+    """Escalate stale/stuck cards to red on auto-publish stalls, CI/merge failure,
+    blocking labels, or >=72h age."""
+    max_hours = max(hours_open(pr, now=now) for pr in stale_prs)
+    if max_hours >= 72:
+        return "red"
+    for pr in stale_prs:
+        if is_auto_weekly_brief_pr(pr):
+            return "red"
+        if _pr_label_names(pr) & BLOCKING_LABELS:
+            return "red"
+        if has_ci_failure_or_conflict(pr):
+            return "red"
+    return "orange"
 
 
 def format_created_beijing(iso_ts: str) -> str:
@@ -207,10 +282,16 @@ def build_pr_block(
     lines = [
         f"**{pr.get('title', '(untitled)')}**",
         f"已挂：{format_hours(hours)}（{created}）",
-        "卡在：",
-        reason_lines,
-        "影响：该期周刊尚未发布；后续周刊仍会顺延周号生成新 PR",
     ]
+    if is_auto_weekly_brief_pr(pr):
+        lines.append("通道：自动发布（auto-weekly-brief，滞留/合并失败需刘凯介入）")
+    lines.extend(
+        [
+            "卡在：",
+            reason_lines,
+            "影响：该期周刊尚未发布；后续周刊仍会顺延周号生成新 PR",
+        ]
+    )
     if dup_note:
         lines.append(dup_note)
 
@@ -250,7 +331,7 @@ def build_card(
     dup_notes = dup_notes or {}
     weeks = [parse_week(pr.get("title", "")) or "?" for pr in stale_prs]
     week_label = "、".join(dict.fromkeys(weeks))  # de-dup, keep order
-    max_hours = max(hours_open(pr, now=now) for pr in stale_prs)
+    has_auto_pr = any(is_auto_weekly_brief_pr(pr) for pr in stale_prs)
 
     elements: List[Dict[str, Any]] = []
     for pr in stale_prs:
@@ -262,11 +343,16 @@ def build_card(
     if elements and elements[-1].get("tag") == "hr":
         elements.pop()
 
+    header_title = (
+        f"情报周刊 {week_label} 自动发布滞留/合并失败"
+        if has_auto_pr
+        else f"情报周刊 {week_label} 还没发布"
+    )
     card = {
         "config": {"wide_screen_mode": True},
         "header": {
-            "title": {"tag": "plain_text", "content": f"情报周刊 {week_label} 还没发布"},
-            "template": _severity_template(max_hours),
+            "title": {"tag": "plain_text", "content": header_title},
+            "template": _card_severity_template(stale_prs, now=now),
         },
         "elements": elements,
     }
@@ -343,12 +429,12 @@ def build_run_failure_card(
     if clean_run_id:
         lines.append(
             f"· 续跑方式：若扫描产物已保留，在 Actions 手动触发 {clean_wf}，"
-            f"将 resume_run_id 设为 {clean_run_id}（跳过扫描、沿用原窗口、不自动合并）"
+            f"将 resume_run_id 设为 {clean_run_id}（跳过扫描、沿用原窗口，预检通过后交由官网自动合并）"
         )
     else:
         lines.append(
             f"· 续跑方式：若扫描产物已保留，在 Actions 手动触发 {clean_wf} "
-            "并填写 resume_run_id（跳过扫描、沿用原窗口、不自动合并）"
+            "并填写 resume_run_id（跳过扫描、沿用原窗口，预检通过后交由官网自动合并）"
         )
     lines.append("· 生成失败时官网仓库上不会出现可巡检的 PR，仅盯未合并 PR 的提醒发现不了")
     content = "\n".join(lines)
@@ -391,11 +477,19 @@ def build_pr_opened_card(
     pr_url: str,
     report_date: str = "",
     summary: Optional[Mapping[str, Any]] = None,
+    publish_mode: Optional[str] = None,
+    auto_publish_eligible: Optional[bool] = None,
+    needs_human: Optional[bool] = None,
+    auto_publish_block_reasons: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Build the same-day Feishu private-DM card when a weekly insights PR is opened.
 
     Avoids backticks and ``- `` bullets because Feishu's lark_md renders them
-    literally. Does not change the merge gate: reminds Kai to review and merge.
+    literally. In ``controller_merge`` mode, clean PRs clearly state that they
+    were submitted for automated publishing (waiting for website CI + Merge
+    Controller), while Draft / ``needs-human`` / precheck failure or skipped
+    precheck escalate in red for Kai to intervene. Legacy ``manual`` mode
+    (``--no-auto-merge``) keeps the manual review wording unchanged.
     """
     summary = summary or {}
     window = summary.get("window") if isinstance(summary.get("window"), Mapping) else {}
@@ -436,8 +530,42 @@ def build_pr_opened_card(
         for w in (summary.get("soft_warnings") or [])
         if str(w).strip()
     ]
+    raw_mode = publish_mode if publish_mode is not None else summary.get("publish_mode")
+    is_controller_mode = str(raw_mode or "").strip().lower() == "controller_merge"
     is_draft = bool(summary.get("is_draft")) or bool(soft_warnings)
-    needs_attention = bool(summary.get("needs_attention")) or pytest_status == "failed" or is_draft
+    has_needs_human = (
+        bool(needs_human)
+        if needs_human is not None
+        else (bool(summary.get("needs_human")) or is_draft)
+    )
+    raw_auto_eligible = (
+        bool(auto_publish_eligible)
+        if auto_publish_eligible is not None
+        else bool(summary.get("auto_publish_eligible"))
+    )
+    block_reasons_raw = (
+        auto_publish_block_reasons
+        if auto_publish_block_reasons is not None
+        else (summary.get("auto_publish_block_reasons") or [])
+    )
+    block_reasons = [
+        _sanitize_card_line(r, max_len=160) for r in block_reasons_raw if str(r or "").strip()
+    ]
+    is_auto_submitted = (
+        is_controller_mode
+        and raw_auto_eligible
+        and not is_draft
+        and not has_needs_human
+        and pytest_status not in {"failed", "skipped"}
+    )
+    controller_blocked = is_controller_mode and not is_auto_submitted
+    needs_attention = (
+        bool(summary.get("needs_attention"))
+        or pytest_status == "failed"
+        or is_draft
+        or has_needs_human
+        or controller_blocked
+    )
 
     clean_week = _plain_lark_text(week) or "?"
     clean_title = _plain_lark_text(title)
@@ -472,11 +600,16 @@ def build_pr_opened_card(
             lines.append(f"· 官网 CI 预检失败：{pytest_error_excerpt}")
         else:
             code = website_pytest.get("exit_code")
-            suffix = f"（exit={code}）" if code not in (None, "") else ""
-            lines.append(f"· 官网 CI 预检失败{suffix}")
+            if code == 5:
+                lines.append("· 官网 CI 预检失败（未收集到测试用例，exit=5）")
+            else:
+                suffix = f"（exit={code}）" if code not in (None, "") else ""
+                lines.append(f"· 官网 CI 预检失败{suffix}")
     elif pytest_status == "passed":
         detail = f"通过（{pytest_summary_line}）" if pytest_summary_line else "通过"
         lines.append(f"· 官网 CI 预检：{detail}")
+    elif pytest_status == "skipped" and is_controller_mode:
+        lines.append("· 官网 CI 预检：已跳过（不视为真实通过，未进入自动发布）")
     lines.append(f"· 质量告警：{warnings_status}")
     if duplicate_warnings:
         lines.append(f"· 近 3 期重复标识提醒：{len(duplicate_warnings)} 项（详见 PR 正文，不阻断发刊）")
@@ -486,10 +619,42 @@ def build_pr_opened_card(
         lines.append(f"· 对比：{changes_status}")
     if pr_note:
         lines.append(f"· 关联 PR：{pr_note}")
-    if is_draft:
-        lines.append("· 已按软告警策略创建 Draft PR 并加 needs-human 标签，绝不自动合并，请在 PR 微调后转为 Ready 合并")
+
+    if is_auto_submitted:
+        lines.append("· 已提交自动发布（已打 auto-weekly-brief 标签，等待官网 CI 自动合并上线）")
+        header_title = f"情报周刊 {clean_week} 已提交自动发布"
+        template = "orange" if needs_attention else "blue"
+    elif controller_blocked:
+        if block_reasons:
+            lines.append(f"· 自动发布拦截原因：{'；'.join(block_reasons[:4])}")
+        if is_draft:
+            lines.append(
+                "· 已按软告警策略创建 Draft PR 并加 needs-human 标签，未打 auto-weekly-brief 标签，请刘凯介入微调后转为 Ready 合并"
+            )
+            header_title = f"情报周刊 {clean_week} 已开 Draft PR，需刘凯介入"
+        elif pytest_status == "failed":
+            lines.append("· 官网 CI 预检失败，未打 auto-weekly-brief 标签，已保留 PR 请刘凯介入处理")
+            header_title = f"情报周刊 {clean_week} 官网预检失败，需刘凯介入"
+        elif has_needs_human:
+            lines.append("· PR 带有 needs-human 标签，未打 auto-weekly-brief 标签，已保留 PR 请刘凯介入处理")
+            header_title = f"情报周刊 {clean_week} 已标 needs-human，需刘凯介入"
+        elif pytest_status == "skipped":
+            lines.append("· 官网 CI 预检被跳过（不视为真实通过），未打 auto-weekly-brief 标签，已保留 PR 请刘凯介入处理")
+            header_title = f"情报周刊 {clean_week} 预检未通过，需刘凯介入"
+        else:
+            lines.append("· 未满足自动发布安全条件，未打 auto-weekly-brief 标签，已保留 PR 请刘凯介入处理")
+            header_title = f"情报周刊 {clean_week} 自动发布已拦截，需刘凯介入"
+        template = "red"
     else:
-        lines.append("· PR 已开出且未自动合并，待刘凯确认合并")
+        if is_draft:
+            lines.append(
+                "· 已按软告警策略创建 Draft PR 并加 needs-human 标签，绝不自动合并，请在 PR 微调后转为 Ready 合并"
+            )
+            header_title = f"情报周刊 {clean_week} 已开 Draft PR，待人工复核"
+        else:
+            lines.append("· PR 已开出且未自动合并，待刘凯确认合并")
+            header_title = f"情报周刊 {clean_week} PR 已开出，待审稿"
+        template = "orange" if needs_attention else "blue"
 
     elements: List[Dict[str, Any]] = [
         {"tag": "div", "text": {"tag": "lark_md", "content": "\n".join(lines)}},
@@ -509,16 +674,11 @@ def build_pr_opened_card(
             }
         )
 
-    header_title = (
-        f"情报周刊 {clean_week} 已开 Draft PR，待人工复核"
-        if is_draft
-        else f"情报周刊 {clean_week} PR 已开出，待审稿"
-    )
     return {
         "config": {"wide_screen_mode": True},
         "header": {
             "title": {"tag": "plain_text", "content": header_title},
-            "template": "orange" if needs_attention else "blue",
+            "template": template,
         },
         "elements": elements,
     }

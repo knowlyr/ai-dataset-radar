@@ -316,6 +316,8 @@ def _extract_website_pytest_info(
     elif norm == "failed":
         if failed_tests:
             label = f"官网 CI 预检失败（{len(failed_tests)} 项失败）"
+        elif code_int == 5:
+            label = "官网 CI 预检失败（未收集到测试用例，exit=5）"
         elif code_int is not None:
             label = f"官网 CI 预检失败（exit={code_int}）"
         else:
@@ -674,6 +676,10 @@ def build_pr_review_artifacts(
     duplicate_warnings: Sequence[str] = (),
     soft_warnings: Sequence[str] = (),
     is_draft: bool = False,
+    needs_human: bool = False,
+    publish_mode: str = "manual",
+    auto_publish_eligible: bool = False,
+    auto_publish_block_reasons: Sequence[str] = (),
     alerts_json_path: Path | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Return ``(pr_body_markdown, compact_summary_dict)``."""
@@ -761,6 +767,12 @@ def build_pr_review_artifacts(
         _sanitize_text(w, max_len=220) for w in soft_warnings if str(w or "").strip()
     ]
     effective_draft = bool(is_draft) or bool(clean_soft_warnings)
+    effective_needs_human = bool(needs_human) or effective_draft
+    norm_publish_mode = "controller_merge" if str(publish_mode or "").strip().lower() == "controller_merge" else "manual"
+    clean_block_reasons = [
+        _sanitize_text(r, max_len=200) for r in auto_publish_block_reasons if str(r or "").strip()
+    ]
+    effective_auto_eligible = bool(auto_publish_eligible) and norm_publish_mode == "controller_merge" and not effective_draft and not effective_needs_human and website_pytest["status"] == "passed"
     llm = _extract_llm_route(reports_dir, default_model=default_model)
     verify = _extract_verify_info(reports_dir, verify_retried=verify_retried)
     if clean_soft_warnings:
@@ -877,6 +889,16 @@ def build_pr_review_artifacts(
             if website_pytest["error_excerpt"]:
                 lines.append(f"  - 摘要：{website_pytest['error_excerpt']}")
 
+    if norm_publish_mode == "controller_merge":
+        if effective_auto_eligible:
+            lines.append(
+                "- **自动发布通道**：已打 `auto-weekly-brief` 标签，已提交自动发布（等待官网 CI 全绿后由 Merge Controller 自动合并上线）"
+            )
+        else:
+            lines.append("- **自动发布通道**：未满足全部安全条件，未打 `auto-weekly-brief` 标签，保留 PR 等待人工介入")
+            for br in clean_block_reasons:
+                lines.append(f"  - 拦截原因：{br}")
+
     lines.append(f"- **LLM 写稿通道**：{llm['writing']}")
     if llm["translation"]:
         lines.append(f"- **LLM 翻译通道**：{llm['translation']}")
@@ -957,6 +979,10 @@ def build_pr_review_artifacts(
         "alerts": alerts_info,
         "verify": verify,
         "is_draft": effective_draft,
+        "needs_human": effective_needs_human,
+        "publish_mode": norm_publish_mode,
+        "auto_publish_eligible": effective_auto_eligible,
+        "auto_publish_block_reasons": clean_block_reasons,
         "soft_warnings": clean_soft_warnings,
         "duplicate_warnings": clean_dup_warnings,
         "website_pytest": website_pytest,
@@ -974,7 +1000,9 @@ def build_pr_review_artifacts(
             or verify["retried"]
             or window["extended"]
             or website_pytest["status"] == "failed"
+            or (norm_publish_mode == "controller_merge" and not effective_auto_eligible)
             or effective_draft
+            or effective_needs_human
         ),
         "pr_note": pr_note.strip(),
     }
@@ -1017,6 +1045,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--duplicate-warnings-file", default="")
     parser.add_argument("--soft-warnings-file", default="")
     parser.add_argument("--is-draft", default="false")
+    parser.add_argument("--needs-human", default="false")
+    parser.add_argument("--publish-mode", default="manual")
+    parser.add_argument("--auto-publish-eligible", default="false")
+    parser.add_argument("--auto-publish-block-reason", action="append", default=[])
     parser.add_argument("--alerts-json", default="")
     parser.add_argument("--default-model", default=os.environ.get("INSIGHTS_OPENAI_MODEL") or os.environ.get("OPENAI_MODEL", ""))
     parser.add_argument("--summary-out", default="")
@@ -1068,6 +1100,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         duplicate_warnings=dup_warnings,
         soft_warnings=soft_warnings,
         is_draft=bool(_parse_bool(args.is_draft)),
+        needs_human=bool(_parse_bool(args.needs_human)),
+        publish_mode=args.publish_mode,
+        auto_publish_eligible=bool(_parse_bool(args.auto_publish_eligible)),
+        auto_publish_block_reasons=args.auto_publish_block_reason,
         alerts_json_path=Path(args.alerts_json) if args.alerts_json else None,
     )
 

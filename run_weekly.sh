@@ -10,10 +10,11 @@
 #   bash run_weekly.sh --with-recipe       # 额外跑 DataRecipe（更慢，非默认）
 #   bash run_weekly.sh --skip-scan         # 跳过扫描（已有数据时）
 #   bash run_weekly.sh --skip-deploy       # 跳过部署（仅生成）
-#   bash run_weekly.sh --no-auto-merge     # 创建官网 PR，但不自动合并/部署
+#   bash run_weekly.sh --no-auto-merge     # 创建官网 PR，但不自动合并/部署（人工审核）
+#   bash run_weekly.sh --controller-merge  # 创建官网 PR，全部安全条件通过时打 auto-weekly-brief 交给官网 Merge Controller 自动合并
 #   bash run_weekly.sh --window-start=2026-10-10 --window-end=2026-10-17 --week-offset=0 --no-auto-merge
 #
-# 洞察模型默认 gpt-6.1-sol。INSIGHTS_OPENAI_MODEL / OPENAI_MODEL 若已设置则沿用。
+# 洞察模型默认 gpt-6.3-astra。INSIGHTS_OPENAI_MODEL / OPENAI_MODEL 若已设置则沿用。
 # --window-start / --window-end 是左闭右开的日历窗口（显式传入时按历史补扫处理）。报告写入 data/reports/<end>/。
 # 不带窗口时，位置参数日期必须是今天；live 扫描自动从官网 .issues.json 最近一期 date_end 接到今天（不标为 backfill）。
 # ═══════════════════════════════════════════════════════════════
@@ -35,8 +36,10 @@ LIVE_PREVIOUS_WEEK_SOURCE=""
 OPEN_PRS_CACHE=""
 SCAN_RETRIED=false
 VERIFY_RETRIED=false
+INSIGHTS_VERIFY_PASSED=false
 DRAFT_PR=false
 PR_NEEDS_HUMAN=false
+CONTROLLER_AUTO_ELIGIBLE=false
 
 # ── 解析参数 ──
 SKIP_SCAN=false
@@ -44,6 +47,7 @@ SKIP_DEPLOY=false
 SKIP_PROBE=false
 WITH_RECIPE=false
 AUTO_MERGE=true
+CONTROLLER_MERGE=false
 WINDOW_START=""
 WINDOW_END=""
 WEEK_OFFSET=0
@@ -55,7 +59,8 @@ for arg in "$@"; do
     --skip-deploy) SKIP_DEPLOY=true ;;
     --skip-probe)  SKIP_PROBE=true ;;
     --with-recipe) WITH_RECIPE=true ;;
-    --no-auto-merge) AUTO_MERGE=false ;;
+    --no-auto-merge) AUTO_MERGE=false; CONTROLLER_MERGE=false ;;
+    --controller-merge) AUTO_MERGE=false; CONTROLLER_MERGE=true ;;
     --window-start=*) WINDOW_START="${arg#*=}" ;;
     --window-end=*) WINDOW_END="${arg#*=}" ;;
     --week-offset=*) WEEK_OFFSET="${arg#*=}" ;;
@@ -98,8 +103,8 @@ if [ -f "$RADAR_DIR/.env" ]; then
 fi
 
 # Sentinel Codex（ChatGPT 账号）拒绝 gpt-5.5。显式环境变量优先于这个默认值。
-: "${INSIGHTS_OPENAI_MODEL:=gpt-6.1-sol}"
-: "${OPENAI_MODEL:=gpt-6.1-sol}"
+: "${INSIGHTS_OPENAI_MODEL:=gpt-6.3-astra}"
+: "${OPENAI_MODEL:=gpt-6.3-astra}"
 export INSIGHTS_OPENAI_MODEL OPENAI_MODEL
 
 mkdir -p "$REPORTS"
@@ -295,12 +300,20 @@ fetch_open_website_prs() {
       --repo "$WEBSITE_REPO" \
       --state open \
       --limit 100 \
-      --json number,title,url,body,createdAt,state,mergeable,mergeStateStatus,statusCheckRollup 2>/dev/null || echo "[]")"
+      --json number,title,url,body,createdAt,state,isDraft,labels,mergeable,mergeStateStatus,statusCheckRollup 2>/dev/null || echo "[]")"
   fi
   if [ -z "$raw" ]; then
     raw="[]"
   fi
   printf '%s' "$raw"
+}
+
+strip_auto_weekly_brief_label() {
+  local target_pr="$1"
+  local reason="$2"
+  warn "不满足自动发布安全条件（${reason}），移除既有 PR 的 auto-weekly-brief 标签: $target_pr"
+  gh pr edit "$target_pr" --repo "$WEBSITE_REPO" --remove-label auto-weekly-brief >/dev/null 2>&1 \
+    || warn "移除既有 PR 的 auto-weekly-brief 标签失败: $target_pr"
 }
 
 publish_via_pr() {
@@ -322,7 +335,7 @@ publish_via_pr() {
   local open_prs_json
   open_prs_json="$(fetch_open_website_prs)"
 
-  local pr_decision_json pr_action pr_note existing_pr
+  local pr_decision_json pr_action pr_reason pr_note existing_pr
   pr_decision_json="$(
     printf '%s' "$open_prs_json" | \
     PYTHONPATH="$RADAR_DIR/src${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BRIEF" \
@@ -331,11 +344,66 @@ publish_via_pr() {
       || echo '{"action":"create","reason":"policy_fallback","existing_urls":[],"note":""}'
   )"
   pr_action="$(printf '%s' "$pr_decision_json" | "$PYTHON_BRIEF" -c 'import json,sys; print(json.load(sys.stdin).get("action","create"))')"
+  pr_reason="$(printf '%s' "$pr_decision_json" | "$PYTHON_BRIEF" -c 'import json,sys; print(json.load(sys.stdin).get("reason",""))')"
   pr_note="$(printf '%s' "$pr_decision_json" | "$PYTHON_BRIEF" -c 'import json,sys; print(json.load(sys.stdin).get("note",""))')"
   existing_pr="$(printf '%s' "$pr_decision_json" | "$PYTHON_BRIEF" -c 'import json,sys; urls=json.load(sys.stdin).get("existing_urls") or []; print(urls[0] if urls else "")')"
 
   if [ "$pr_action" = "skip_healthy_same_date" ] && [ -n "$existing_pr" ]; then
     echo "  ✓ 已存在同周且状态正常的未合并 PR，跳过重复创建: $existing_pr"
+    if [ "$CONTROLLER_MERGE" = true ]; then
+      local existing_meta existing_has_auto="false" existing_is_draft="false" existing_has_needs_human="false"
+      existing_meta="$(
+        printf '%s' "$open_prs_json" | \
+        "$PYTHON_BRIEF" -c '
+import json, sys
+target = sys.argv[1]
+prs = json.load(sys.stdin)
+match = next((p for p in prs if isinstance(p, dict) and p.get("url") == target), None) or {}
+labels = {
+    (lbl.get("name") if isinstance(lbl, dict) else str(lbl)).strip().lower()
+    for lbl in (match.get("labels") or [])
+}
+print("true" if "auto-weekly-brief" in labels else "false",
+      "true" if match.get("isDraft") else "false",
+      "true" if "needs-human" in labels else "false")
+' "$existing_pr" 2>/dev/null || echo "false false false"
+      )"
+      read -r existing_has_auto existing_is_draft existing_has_needs_human <<< "$existing_meta"
+      if [ "$existing_has_auto" = "true" ]; then
+        local existing_unsafe_reason=""
+        if [ "$IS_BACKFILL" = true ]; then
+          existing_unsafe_reason="历史补扫保留人工流程"
+        elif [ "$INSIGHTS_VERIFY_PASSED" != true ] || [ -f "$REPORTS/verify_feedback.txt" ]; then
+          existing_unsafe_reason="成稿核对未完全通过"
+        elif [ "$DRAFT_PR" = true ] || [ "$existing_is_draft" = "true" ]; then
+          existing_unsafe_reason="PR 处于 Draft 状态"
+        elif [ "$PR_NEEDS_HUMAN" = true ] || [ "$existing_has_needs_human" = "true" ]; then
+          existing_unsafe_reason="存在 needs-human 标签"
+        elif [ ! -d "$WEBSITE_DIR/tests" ]; then
+          existing_unsafe_reason="官网 CI 预检被跳过（缺少 tests/ 目录）"
+        else
+          local existing_pytest_exit=0
+          set +e
+          (
+            cd "$WEBSITE_DIR" && \
+            if [ -f "scripts/build.py" ]; then
+              PYTHONDONTWRITEBYTECODE=1 "$PYTHON_BRIEF" scripts/build.py --no-fetch --full
+            fi && \
+            PYTHONDONTWRITEBYTECODE=1 "$PYTHON_BRIEF" -m pytest -q -p no:cacheprovider tests
+          ) > "$REPORTS/website_pytest.log" 2>&1
+          existing_pytest_exit=$?
+          set -e
+          if [ "$existing_pytest_exit" -eq 5 ]; then
+            existing_unsafe_reason="官网 CI 预检未收集到测试用例（exit=5）"
+          elif [ "$existing_pytest_exit" -ne 0 ]; then
+            existing_unsafe_reason="官网 CI 预检失败（exit=${existing_pytest_exit}）"
+          fi
+        fi
+        if [ -n "$existing_unsafe_reason" ]; then
+          strip_auto_weekly_brief_label "$existing_pr" "$existing_unsafe_reason"
+        fi
+      fi
+    fi
     if [ -f "$RADAR_DIR/scripts/insights_pr_watch_cli.py" ]; then
       "$PYTHON_BRIEF" "$RADAR_DIR/scripts/insights_pr_watch_cli.py" \
         --repo "$WEBSITE_REPO" \
@@ -346,6 +414,35 @@ publish_via_pr() {
       warn "scripts/insights_pr_watch_cli.py 不存在，跳过 PR 挂起提醒"
     fi
     return 0
+  fi
+
+  if [ "$CONTROLLER_MERGE" = true ] && [ "$pr_reason" = "existing_pr_unhealthy" ]; then
+    local unhealthy_auto_urls
+    unhealthy_auto_urls="$(
+      OPEN_PRS_JSON="$open_prs_json" PR_DECISION_JSON="$pr_decision_json" \
+      "$PYTHON_BRIEF" -c '
+import json, os
+prs = json.loads(os.environ.get("OPEN_PRS_JSON") or "[]")
+decision = json.loads(os.environ.get("PR_DECISION_JSON") or "{}")
+targets = set(decision.get("existing_urls") or [])
+for p in prs:
+    if not isinstance(p, dict) or p.get("url") not in targets:
+        continue
+    labels = {
+        (lbl.get("name") if isinstance(lbl, dict) else str(lbl)).strip().lower()
+        for lbl in (p.get("labels") or [])
+    }
+    if "auto-weekly-brief" in labels:
+        print(p["url"])
+' 2>/dev/null || true
+    )"
+    if [ -n "$unhealthy_auto_urls" ]; then
+      local old_auto_pr
+      while IFS= read -r old_auto_pr; do
+        [ -n "$old_auto_pr" ] || continue
+        strip_auto_weekly_brief_label "$old_auto_pr" "既有同周 PR 存在冲突或检查失败"
+      done <<< "$unhealthy_auto_urls"
+    fi
   fi
 
   if [ -n "$pr_note" ]; then
@@ -413,16 +510,49 @@ publish_via_pr() {
       website_pytest_status="passed"
       echo "  ✓ 官网 CI 测试预检通过"
     elif [ "$website_pytest_exit" -eq 5 ]; then
-      website_pytest_status="passed"
-      echo "  ✓ 官网 CI 测试预检完成（未收集到用例，exit=5）"
+      website_pytest_status="failed"
+      warn "官网 CI 预检失败（pytest 未收集到任何测试用例，exit=5），不视为通过；将保留 PR 等待人工确认，并在正文与私聊中标注"
+      tail -n 20 "$website_pytest_log" || true
     else
       website_pytest_status="failed"
       warn "官网 CI 预检失败（exit=${website_pytest_exit}），仍将照常开出 PR 等待刘凯确认，并在正文与私聊中标注"
       tail -n 20 "$website_pytest_log" || true
     fi
   else
-    warn "发布 worktree 中缺少 tests/ 目录，跳过官网 CI 测试预检"
+    warn "发布 worktree 中缺少 tests/ 目录，跳过官网 CI 测试预检（不视为通过）"
   fi
+
+  local publish_mode="manual"
+  local controller_auto_eligible=false
+  local auto_publish_block_reasons=()
+  if [ "$CONTROLLER_MERGE" = true ]; then
+    publish_mode="controller_merge"
+    if [ "$IS_BACKFILL" = true ]; then
+      auto_publish_block_reasons+=("历史补扫保留人工流程")
+    fi
+    if [ "$INSIGHTS_VERIFY_PASSED" != true ] || [ -f "$REPORTS/verify_feedback.txt" ]; then
+      auto_publish_block_reasons+=("成稿核对未完全通过")
+    fi
+    if [ "$DRAFT_PR" = true ]; then
+      auto_publish_block_reasons+=("软告警触发 Draft PR")
+    fi
+    if [ "$PR_NEEDS_HUMAN" = true ]; then
+      auto_publish_block_reasons+=("带有 needs-human 标签")
+    fi
+    if [ "$website_pytest_status" = "skipped" ]; then
+      auto_publish_block_reasons+=("官网 CI 预检被跳过，不视为真实通过")
+    elif [ "$website_pytest_status" != "passed" ] || [ "$website_pytest_exit" != "0" ]; then
+      if [ "$website_pytest_exit" = "5" ]; then
+        auto_publish_block_reasons+=("官网 CI 预检未收集到测试用例（exit=5）")
+      else
+        auto_publish_block_reasons+=("官网 CI 预检失败（exit=${website_pytest_exit:-unknown}）")
+      fi
+    fi
+    if [ ${#auto_publish_block_reasons[@]} -eq 0 ]; then
+      controller_auto_eligible=true
+    fi
+  fi
+  CONTROLLER_AUTO_ELIGIBLE="$controller_auto_eligible"
 
   PUBLISH_CHANGED=true
   git -C "$publish_dir" config user.name "${GIT_AUTHOR_NAME:-github-actions[bot]}"
@@ -449,6 +579,17 @@ publish_via_pr() {
   fi
   rm -f "$PR_REVIEW_SUMMARY"
   if [ -f "$RADAR_DIR/src/publish_pr_body.py" ]; then
+    local body_extra_args=(
+      --publish-mode "$publish_mode"
+      --auto-publish-eligible "$controller_auto_eligible"
+      --needs-human "$PR_NEEDS_HUMAN"
+    )
+    if [ ${#auto_publish_block_reasons[@]} -gt 0 ]; then
+      local block_reason
+      for block_reason in "${auto_publish_block_reasons[@]}"; do
+        body_extra_args+=(--auto-publish-block-reason "$block_reason")
+      done
+    fi
     pr_body="$(
       PYTHONPATH="$RADAR_DIR/src${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON_BRIEF" \
         "$RADAR_DIR/src/publish_pr_body.py" \
@@ -473,6 +614,7 @@ publish_via_pr() {
         --duplicate-warnings-file "$VERIFY_WARNINGS" \
         --soft-warnings-file "$VERIFY_SOFT_WARNINGS" \
         --is-draft "$DRAFT_PR" \
+        "${body_extra_args[@]}" \
         --summary-out "$PR_REVIEW_SUMMARY" 2>/dev/null || true
     )"
   fi
@@ -536,6 +678,17 @@ EOF
       --description "Requires manual review before merge" >/dev/null 2>&1 || true
     pr_create_args+=(--label needs-human)
   fi
+  if [ "$CONTROLLER_MERGE" = true ]; then
+    if [ "$controller_auto_eligible" = true ]; then
+      gh label create auto-weekly-brief \
+        --repo "$WEBSITE_REPO" \
+        --color 0e8a16 \
+        --description "Weekly insights brief eligible for Merge Controller auto-merge" >/dev/null 2>&1 || true
+      pr_create_args+=(--label auto-weekly-brief)
+    else
+      warn "未满足自动发布安全条件，不打 auto-weekly-brief 标签，保留 PR 等待人工处理"
+    fi
+  fi
   pr_url="$(
     cd "$publish_dir" && \
     gh pr create "${pr_create_args[@]}"
@@ -544,6 +697,17 @@ EOF
 
   if [ "$AUTO_MERGE" != true ]; then
     if [ -f "$RADAR_DIR/scripts/insights_pr_watch_cli.py" ] && [ -f "$RADAR_DIR/scripts/notify_feishu_card.sh" ]; then
+      local opened_extra_args=(
+        --publish-mode "$publish_mode"
+        --auto-publish-eligible "$controller_auto_eligible"
+        --needs-human "$PR_NEEDS_HUMAN"
+      )
+      if [ ${#auto_publish_block_reasons[@]} -gt 0 ]; then
+        local block_reason
+        for block_reason in "${auto_publish_block_reasons[@]}"; do
+          opened_extra_args+=(--auto-publish-block-reason "$block_reason")
+        done
+      fi
       "$PYTHON_BRIEF" "$RADAR_DIR/scripts/insights_pr_watch_cli.py" \
         --sender "$RADAR_DIR/scripts/notify_feishu_card.sh" \
         opened \
@@ -552,11 +716,18 @@ EOF
         --pr-url "$pr_url" \
         --date "$DATE" \
         --summary-json "$PR_REVIEW_SUMMARY" \
-        || warn "PR 已创建，但飞书私聊审稿提醒发送失败，不影响主流程"
+        "${opened_extra_args[@]}" \
+        || warn "PR 已创建，但飞书私聊通知发送失败，不影响主流程"
     else
       warn "缺少 insights_pr_watch_cli.py 或 notify_feishu_card.sh，跳过 PR 开出提醒"
     fi
-    echo "  ✓ PR 已创建，按治理要求等待 review / Merge Controller；跳过自动合并和部署"
+    if [ "$CONTROLLER_MERGE" = true ] && [ "$controller_auto_eligible" = true ]; then
+      echo "  ✓ PR 已创建并打上 auto-weekly-brief 标签，交由官网 Merge Controller 在 CI 全绿后自动合并上线"
+    elif [ "$CONTROLLER_MERGE" = true ]; then
+      echo "  ⚠ PR 已创建但未满足自动发布安全条件（未打 auto-weekly-brief 标签），保留等待人工介入"
+    else
+      echo "  ✓ PR 已创建，按治理要求等待 review / Merge Controller；跳过自动合并和部署"
+    fi
     return 0
   fi
 
@@ -838,6 +1009,7 @@ fi
 step 2.5 "确定性核对洞察正文"
 VERIFY_FEEDBACK="$REPORTS/verify_feedback.txt"
 VERIFY_RETRIED=false
+INSIGHTS_VERIFY_PASSED=false
 DRAFT_PR=false
 PR_NEEDS_HUMAN=false
 rm -f "$VERIFY_FEEDBACK" "$VERIFY_INITIAL_FEEDBACK" "$VERIFY_WARNINGS" "$VERIFY_SOFT_WARNINGS" \
@@ -878,8 +1050,10 @@ if ! "$VENV/python" "$RADAR_DIR/verify_insights.py" \
   set -e
 
   if [ "$VERIFY_RETRY_RC" -eq 0 ]; then
+    INSIGHTS_VERIFY_PASSED=true
     echo -e "${GREEN}✓ 重试后洞察正文核对通过${NC}"
   elif [ "$VERIFY_RETRY_RC" -eq 3 ]; then
+    INSIGHTS_VERIFY_PASSED=false
     DRAFT_PR=true
     PR_NEEDS_HUMAN=true
     AUTO_MERGE=false
@@ -887,6 +1061,8 @@ if ! "$VENV/python" "$RADAR_DIR/verify_insights.py" \
   else
     fail "洞察正文确定性核对重试后仍存在硬红线问题（exit=${VERIFY_RETRY_RC}），已阻止生成页面和创建 PR"
   fi
+else
+  INSIGHTS_VERIFY_PASSED=true
 fi
 
 # ══════════════════════════════════════════════════════
@@ -1080,7 +1256,13 @@ else
   publish_via_pr "$YEAR" "$WEEK" "$TITLE"
 
   if [ "$AUTO_MERGE" != true ]; then
-    warn "PR 已创建，等待官网 review / Merge Controller；本次不做线上校验或飞书群发布通知（私聊待审提醒已在 PR 创建后尝试发送）"
+    if [ "$CONTROLLER_MERGE" = true ] && [ "$CONTROLLER_AUTO_ELIGIBLE" = true ]; then
+      echo "  ✓ PR 已提交自动发布（已打 auto-weekly-brief 标签，等待官网 CI 自动合并上线）；本次不做直接部署或飞书群通知"
+    elif [ "$CONTROLLER_MERGE" = true ]; then
+      warn "PR 已创建但未满足自动发布安全条件（未打 auto-weekly-brief 标签），等待人工介入；本次不做线上校验或飞书群发布通知"
+    else
+      warn "PR 已创建，等待官网 review / Merge Controller；本次不做线上校验或飞书群发布通知（私聊待审提醒已在 PR 创建后尝试发送）"
+    fi
   elif [ "$PUBLISH_CHANGED" = true ]; then
     STATUS="$(wait_for_http_200 "https://knowlyr.com/insights/${YEAR}-${WEEK}.html" 12 5 || true)"
     if [ "$STATUS" = "200" ]; then
@@ -1108,6 +1290,10 @@ echo ""
 echo "═══════════════════════════════════════════════════"
 if [ "$AUTO_MERGE" = true ] && [ "$SKIP_DEPLOY" = false ]; then
   echo -e "  ${GREEN}✅ 全流程完成！${NC}"
+elif [ "$CONTROLLER_MERGE" = true ] && [ "$CONTROLLER_AUTO_ELIGIBLE" = true ] && [ "$SKIP_DEPLOY" = false ]; then
+  echo -e "  ${GREEN}✅ 已提交自动发布（等待官网 CI 自动合并上线）${NC}"
+elif [ "$CONTROLLER_MERGE" = true ] && [ "$SKIP_DEPLOY" = false ]; then
+  echo -e "  ${YELLOW}⚠ PR 已创建但未进入自动发布，等待人工介入${NC}"
 else
   echo -e "  ${GREEN}✅ 内容生成完成，等待官网 PR 治理流程${NC}"
 fi

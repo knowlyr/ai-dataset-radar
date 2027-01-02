@@ -55,8 +55,8 @@ def test_live_pr_body_includes_review_info_and_preserves_date_parsing(tmp_path: 
     )
     (reports_dir / "insights_analysis.log").write_text(
         "  → API: Codex route (https://sentinel.knowlyr.com/v1)\n"
-        "  → Model: gpt-6.1-sol\n"
-        "  ✓ 洞察分析完成（Codex route (https://sentinel.knowlyr.com/v1) / gpt-6.1-sol）→ out.md\n",
+        "  → Model: gpt-6.3-astra\n"
+        "  ✓ 洞察分析完成（Codex route (https://sentinel.knowlyr.com/v1) / gpt-6.3-astra）→ out.md\n",
         encoding="utf-8",
     )
     (reports_dir / "translate_en.log").write_text(
@@ -91,7 +91,7 @@ def test_live_pr_body_includes_review_info_and_preserves_date_parsing(tmp_path: 
     assert "| Hacker News | 14 |" in body
     assert "**数据质量警告**：无" in body
     assert "首次通过（未重试）" in body
-    assert "Codex route (https://sentinel.knowlyr.com/v1) / gpt-6.1-sol" in body
+    assert "Codex route (https://sentinel.knowlyr.com/v1) / gpt-6.3-astra" in body
     assert "LLM 翻译通道" in body
     assert "对比上期 2026-12-12" in body
     assert "Download Movers 2 条" in body
@@ -126,7 +126,7 @@ def test_extended_live_pr_body_flags_over_7d_degradation_retries_and_redacts_sec
         encoding="utf-8",
     )
     (reports_dir / "insights_analysis.retry.log").write_text(
-        "  ✓ 洞察分析完成（Codex route (https://sentinel.knowlyr.com/v1) / gpt-6.1-sol）→ out.md\n",
+        "  ✓ 洞察分析完成（Codex route (https://sentinel.knowlyr.com/v1) / gpt-6.3-astra）→ out.md\n",
         encoding="utf-8",
     )
 
@@ -295,7 +295,7 @@ if a.probe:
 Path({str(capture_dir / 'analyze_args.json')!r}).write_text(json.dumps(vars(a)), encoding='utf-8')
 out = Path(a.radar_dir) / 'data/reports' / a.date / f'intel_report_{{a.date}}_insights.md'
 out.write_text('### 1. 关键发现\\n\\n#### 1.1 测试发现 [P0]\\n\\n- **详情**：测试。\\n', encoding='utf-8')
-print('  ✓ 洞察分析完成（Codex route (https://sentinel.knowlyr.com/v1) / gpt-6.1-sol）→ out')
+print('  ✓ 洞察分析完成（Codex route (https://sentinel.knowlyr.com/v1) / gpt-6.3-astra）→ out')
 """,
         encoding="utf-8",
     )
@@ -517,7 +517,7 @@ def test_run_weekly_sh_end_to_end_live_anchored_and_backfill_stubbed(tmp_path: P
     assert "重试 1 次后通过" in pr_body
     assert "OLDER_30D_UNQUALIFIED_DOWNLOAD" in pr_body
     assert "X/Twitter: 0 active accounts" in pr_body
-    assert "Codex route (https://sentinel.knowlyr.com/v1) / gpt-6.1-sol" in pr_body
+    assert "Codex route (https://sentinel.knowlyr.com/v1) / gpt-6.3-astra" in pr_body
 
     feishu_card = json.loads((cap / "feishu_card.json").read_text(encoding="utf-8"))
     assert "W42" in feishu_card["header"]["title"]["content"]
@@ -955,4 +955,378 @@ exit 99
     feishu_card = json.loads((cap / "feishu_card.json").read_text(encoding="utf-8"))
     assert feishu_card["header"]["template"] == "orange"
     assert "Draft PR" in feishu_card["header"]["title"]["content"]
+
+
+def _install_controller_gh_stub(
+    bin_dir: Path,
+    capture_dir: Path,
+    *,
+    open_prs_file: Path | None = None,
+    pr_url: str = "https://github.com/liuxiaotong/knowlyr-website/pull/1010",
+) -> None:
+    pr_list_cmd = f'cat "{open_prs_file}"' if open_prs_file else "echo '[]'"
+    _make_executable(
+        bin_dir / "gh",
+        f"""#!/bin/bash
+set -euo pipefail
+printf '%s\\n' "$*" >> "{capture_dir}/gh_calls.log"
+if [[ "$1 $2" == "pr list" ]]; then
+  {pr_list_cmd}
+  exit 0
+fi
+if [[ "$1 $2" == "pr view" ]]; then
+  cat <<'JSON'
+{{"number": 1010, "title": "前沿洞察 W42：测试", "url": "{pr_url}", "createdAt": "2027-01-02T02:00:00Z", "updatedAt": "2027-01-02T02:00:00Z", "state": "OPEN", "isDraft": false, "labels": [], "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": "", "statusCheckRollup": []}}
+JSON
+  exit 0
+fi
+if [[ "$1 $2" == "label create" ]]; then
+  printf '%s\\n' "$3" >> "{capture_dir}/labels_created.txt"
+  exit 0
+fi
+if [[ "$1 $2" == "pr edit" ]]; then
+  printf '%s\\n' "$*" >> "{capture_dir}/pr_edits.log"
+  exit 0
+fi
+if [[ "$1 $2" == "pr create" ]]; then
+  printf '%s\\n' "$@" > "{capture_dir}/pr_create_args.txt"
+  shift 2
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --body) printf '%s' "$2" > "{capture_dir}/pr_body.md"; shift 2 ;;
+      --title) printf '%s' "$2" > "{capture_dir}/pr_title.txt"; shift 2 ;;
+      --head) printf '%s' "$2" > "{capture_dir}/pr_head.txt"; shift 2 ;;
+      --label) printf '%s\\n' "$2" >> "{capture_dir}/pr_labels.txt"; shift 2 ;;
+      --draft) printf 'true' > "{capture_dir}/pr_draft.txt"; shift 1 ;;
+      *) shift 2 ;;
+    esac
+  done
+  git diff-tree --no-commit-id --name-only -r HEAD > "{capture_dir}/committed_files.txt"
+  echo "{pr_url}"
+  exit 0
+fi
+if [[ "$1 $2" == "pr merge" ]]; then
+  echo "FORBIDDEN: gh pr merge must never be called in --controller-merge mode" >&2
+  exit 99
+fi
+echo "UNEXPECTED gh call: $*" >&2
+exit 99
+""",
+    )
+
+
+def _make_clean_controller_env(tmp_path: Path, name: str) -> tuple[dict[str, Path], dict[str, str], date]:
+    today = date.today()
+    prev_start = (today - timedelta(days=14)).isoformat()
+    prev_end = (today - timedelta(days=7)).isoformat()
+    env_paths = _setup_stubbed_weekly_env(tmp_path / name, prev_date_start=prev_start, prev_date_end=prev_end)
+
+    # Make first verify pass cleanly and mark X/Twitter as known-degraded so clean run has zero warnings.
+    (env_paths["radar_dir"] / "config.yaml").write_text(
+        "x_tracker:\n  enabled: false\npublish_review:\n  known_degraded_sources:\n    - x\n",
+        encoding="utf-8",
+    )
+    (env_paths["radar_dir"] / "verify_insights.py").write_text(
+        """import argparse
+from pathlib import Path
+p = argparse.ArgumentParser()
+p.add_argument('--date', required=True)
+p.add_argument('--radar-dir', required=True)
+p.add_argument('--website-dir', default=None)
+p.add_argument('--feedback-out', required=True)
+p.add_argument('--warnings-out', default=None)
+p.add_argument('--allow-soft-warnings', action='store_true')
+p.add_argument('--soft-warnings-out', default=None)
+a = p.parse_args()
+soft_seed = Path(a.radar_dir) / '.seed_soft_warning'
+if soft_seed.exists():
+    if a.allow_soft_warnings and a.soft_warnings_out:
+        Path(a.soft_warnings_out).write_text(soft_seed.read_text(encoding='utf-8'), encoding='utf-8')
+        raise SystemExit(3)
+    Path(a.feedback_out).write_text('1. [UPDATED_AS_NEW_RELEASE] soft\\n', encoding='utf-8')
+    raise SystemExit(1)
+raise SystemExit(0)
+""",
+        encoding="utf-8",
+    )
+    # Stub notify_feishu.sh to fail loudly if group notification is ever invoked!
+    _make_executable(
+        env_paths["radar_dir"] / "notify_feishu.sh",
+        f"""#!/bin/bash
+echo "FORBIDDEN_GROUP_NOTIFY" > "{env_paths['capture_dir']}/group_notify.txt"
+exit 88
+""",
+    )
+    env = os.environ.copy()
+    env.update(
+        {
+            "PATH": f"{env_paths['bin_dir']}:{env.get('PATH', '')}",
+            "RADAR_DIR": str(env_paths["radar_dir"]),
+            "WEBSITE_DIR": str(env_paths["website_dir"]),
+            "VENV": str(env_paths["venv_dir"]),
+            "PYTHON_BRIEF": sys.executable,
+            "GH_TOKEN": "stub-token",
+            "GITHUB_TOKEN": "stub-token",
+        }
+    )
+    return env_paths, env, today
+
+
+def test_run_weekly_sh_controller_merge_happy_path_and_safety_gates(tmp_path: Path) -> None:
+    # 1. Clean --controller-merge run: adds auto-weekly-brief label, never calls gh pr merge,
+    #    never sends group Feishu notification, sends blue "已提交自动发布" private DM.
+    paths_ok, env_ok, _ = _make_clean_controller_env(tmp_path, "ctrl_ok")
+    _install_controller_gh_stub(paths_ok["bin_dir"], paths_ok["capture_dir"])
+    proc_ok = subprocess.run(
+        ["bash", str(paths_ok["radar_dir"] / "run_weekly.sh"), "--controller-merge"],
+        env=env_ok,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_ok.returncode == 0, proc_ok.stdout + "\n" + proc_ok.stderr
+    cap_ok = paths_ok["capture_dir"]
+    assert "auto-weekly-brief" in (cap_ok / "labels_created.txt").read_text(encoding="utf-8")
+    assert (cap_ok / "pr_labels.txt").read_text(encoding="utf-8").splitlines() == ["auto-weekly-brief"]
+    assert not (cap_ok / "pr_draft.txt").exists()
+    assert not (cap_ok / "group_notify.txt").exists()
+    assert "pr merge" not in (cap_ok / "gh_calls.log").read_text(encoding="utf-8")
+    assert (cap_ok / "pr_head.txt").read_text(encoding="utf-8").startswith("publish-")
+    committed = (cap_ok / "committed_files.txt").read_text(encoding="utf-8").splitlines()
+    assert len(committed) == 13
+    assert "insights/.halflife_snapshot.json" not in committed
+
+    pr_body_ok = (cap_ok / "pr_body.md").read_text(encoding="utf-8")
+    assert "auto-weekly-brief" in pr_body_ok
+    assert "已提交自动发布" in pr_body_ok
+    card_ok = json.loads((cap_ok / "feishu_card.json").read_text(encoding="utf-8"))
+    assert card_ok["header"]["template"] == "blue"
+    assert "已提交自动发布" in card_ok["header"]["title"]["content"]
+    assert "待审稿" not in card_ok["header"]["title"]["content"]
+    ok_text = card_ok["elements"][0]["text"]["content"]
+    assert "等待官网 CI 自动合并上线" in ok_text
+    assert "待刘凯确认合并" not in ok_text
+
+    # 2. Soft warning -> Draft PR + needs-human under --controller-merge:
+    #    must NOT apply auto-weekly-brief; must send RED card.
+    paths_draft, env_draft, _ = _make_clean_controller_env(tmp_path, "ctrl_draft")
+    (paths_draft["radar_dir"] / ".seed_soft_warning").write_text(
+        "[UPDATED_AS_NEW_RELEASE] `nvidia/old` 日期归属存疑\n", encoding="utf-8"
+    )
+    _install_controller_gh_stub(paths_draft["bin_dir"], paths_draft["capture_dir"])
+    proc_draft = subprocess.run(
+        ["bash", str(paths_draft["radar_dir"] / "run_weekly.sh"), "--controller-merge"],
+        env=env_draft,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_draft.returncode == 0, proc_draft.stdout + "\n" + proc_draft.stderr
+    cap_draft = paths_draft["capture_dir"]
+    assert (cap_draft / "pr_draft.txt").read_text(encoding="utf-8") == "true"
+    draft_labels = (cap_draft / "pr_labels.txt").read_text(encoding="utf-8").splitlines()
+    assert "needs-human" in draft_labels
+    assert "auto-weekly-brief" not in draft_labels
+    card_draft = json.loads((cap_draft / "feishu_card.json").read_text(encoding="utf-8"))
+    assert card_draft["header"]["template"] == "red"
+    assert "需刘凯介入" in card_draft["header"]["title"]["content"]
+
+    # 3. Website pytest exit code 1 (test failure): must NOT apply auto-weekly-brief; RED card.
+    paths_fail, env_fail, _ = _make_clean_controller_env(tmp_path, "ctrl_fail")
+    w_fail = paths_fail["website_dir"]
+    (w_fail / "tests" / "test_smoke.py").write_text("def test_boom():\n    assert False\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(w_fail), "add", "tests/test_smoke.py"], check=True)
+    subprocess.run(["git", "-C", str(w_fail), "commit", "-m", "fail test"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(w_fail), "push", "origin", "main"], check=True, capture_output=True)
+    _install_controller_gh_stub(paths_fail["bin_dir"], paths_fail["capture_dir"])
+    proc_fail = subprocess.run(
+        ["bash", str(paths_fail["radar_dir"] / "run_weekly.sh"), "--controller-merge"],
+        env=env_fail,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_fail.returncode == 0, proc_fail.stdout + "\n" + proc_fail.stderr
+    cap_fail = paths_fail["capture_dir"]
+    assert not (cap_fail / "pr_labels.txt").exists()
+    card_fail = json.loads((cap_fail / "feishu_card.json").read_text(encoding="utf-8"))
+    assert card_fail["header"]["template"] == "red"
+    assert "官网预检失败" in card_fail["header"]["title"]["content"]
+
+    # 4. Website pytest exit code 5 (0 tests collected): MUST be treated as failed, NOT passed!
+    #    Must NOT apply auto-weekly-brief; must send RED card.
+    paths_e5, env_e5, _ = _make_clean_controller_env(tmp_path, "ctrl_exit5")
+    w_e5 = paths_e5["website_dir"]
+    (w_e5 / "tests" / "test_smoke.py").write_text("# empty test module -> pytest exit 5\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(w_e5), "add", "tests/test_smoke.py"], check=True)
+    subprocess.run(["git", "-C", str(w_e5), "commit", "-m", "empty tests"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(w_e5), "push", "origin", "main"], check=True, capture_output=True)
+    _install_controller_gh_stub(paths_e5["bin_dir"], paths_e5["capture_dir"])
+    proc_e5 = subprocess.run(
+        ["bash", str(paths_e5["radar_dir"] / "run_weekly.sh"), "--controller-merge"],
+        env=env_e5,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_e5.returncode == 0, proc_e5.stdout + "\n" + proc_e5.stderr
+    cap_e5 = paths_e5["capture_dir"]
+    assert not (cap_e5 / "pr_labels.txt").exists()
+    assert "exit=5" in (cap_e5 / "pr_body.md").read_text(encoding="utf-8")
+    assert "官网 CI 预检失败" in (cap_e5 / "pr_body.md").read_text(encoding="utf-8")
+    card_e5 = json.loads((cap_e5 / "feishu_card.json").read_text(encoding="utf-8"))
+    assert card_e5["header"]["template"] == "red"
+    assert "官网预检失败" in card_e5["header"]["title"]["content"]
+
+    # 5. Website precheck skipped (no tests/ directory): NOT a real pass!
+    #    Must NOT apply auto-weekly-brief; must send RED card.
+    paths_skip, env_skip, _ = _make_clean_controller_env(tmp_path, "ctrl_skip")
+    w_skip = paths_skip["website_dir"]
+    shutil.rmtree(w_skip / "tests")
+    subprocess.run(["git", "-C", str(w_skip), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(w_skip), "commit", "-m", "remove tests"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(w_skip), "push", "origin", "main"], check=True, capture_output=True)
+    _install_controller_gh_stub(paths_skip["bin_dir"], paths_skip["capture_dir"])
+    proc_skip = subprocess.run(
+        ["bash", str(paths_skip["radar_dir"] / "run_weekly.sh"), "--controller-merge"],
+        env=env_skip,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_skip.returncode == 0, proc_skip.stdout + "\n" + proc_skip.stderr
+    cap_skip = paths_skip["capture_dir"]
+    assert not (cap_skip / "pr_labels.txt").exists()
+    card_skip = json.loads((cap_skip / "feishu_card.json").read_text(encoding="utf-8"))
+    assert card_skip["header"]["template"] == "red"
+    assert "不视为真实通过" in card_skip["elements"][0]["text"]["content"]
+
+    # 6. Backfill with --controller-merge safety belt: never applies auto-weekly-brief.
+    paths_bf, env_bf, _ = _make_clean_controller_env(tmp_path, "ctrl_bf")
+    _install_controller_gh_stub(paths_bf["bin_dir"], paths_bf["capture_dir"])
+    proc_bf = subprocess.run(
+        [
+            "bash",
+            str(paths_bf["radar_dir"] / "run_weekly.sh"),
+            "--window-start=2026-10-10",
+            "--window-end=2026-10-17",
+            "--controller-merge",
+        ],
+        env=env_bf,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_bf.returncode == 0, proc_bf.stdout + "\n" + proc_bf.stderr
+    assert not (paths_bf["capture_dir"] / "pr_labels.txt").exists()
+
+
+def test_run_weekly_sh_controller_merge_resume_strips_auto_label_from_existing_pr(tmp_path: Path) -> None:
+    paths, env, today = _make_clean_controller_env(tmp_path, "ctrl_resume_strip")
+    target_date = today.isoformat()
+    prev_end = (today - timedelta(days=7)).isoformat()
+    reports_dir = paths["radar_dir"] / "data" / "reports" / target_date
+    reports_dir.mkdir(parents=True)
+    (reports_dir / f"intel_report_{target_date}.json").write_text(
+        json.dumps(
+            {
+                "period": {"days": 7, "start": f"{prev_end}T00:00:00", "end": f"{target_date}T00:00:00"},
+                "summary": {"total_datasets": 15},
+            }
+        ),
+        encoding="utf-8",
+    )
+    (reports_dir / f"intel_report_{target_date}_insights_prompt.md").write_text("# prompt\n", encoding="utf-8")
+
+    # Seed soft warning so this resume run fails safety checks (Draft / needs-human).
+    (paths["radar_dir"] / ".seed_soft_warning").write_text(
+        "[UPDATED_AS_NEW_RELEASE] `nvidia/old` 日期归属存疑\n", encoding="utf-8"
+    )
+
+    # Existing same-date open PR already carrying auto-weekly-brief (body lacks window lines
+    # so Step 1.5 does not abort before publish_via_pr reaches the existing-PR handler).
+    existing_url = "https://github.com/liuxiaotong/knowlyr-website/pull/1010"
+    open_prs_file = tmp_path / "resume_open_prs.json"
+    open_prs_file.write_text(
+        json.dumps(
+            [
+                {
+                    "number": 1010,
+                    "state": "OPEN",
+                    "title": "前沿洞察 W42：既有续跑 PR",
+                    "url": existing_url,
+                    "body": "Existing weekly PR without window metadata",
+                    "createdAt": f"{target_date}T02:10:00Z",
+                    "isDraft": False,
+                    "labels": [{"name": "auto-weekly-brief"}],
+                    "mergeable": "MERGEABLE",
+                    "mergeStateStatus": "CLEAN",
+                    "statusCheckRollup": [],
+                }
+            ],
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    _install_controller_gh_stub(paths["bin_dir"], paths["capture_dir"], open_prs_file=open_prs_file, pr_url=existing_url)
+
+    proc = subprocess.run(
+        [
+            "bash",
+            str(paths["radar_dir"] / "run_weekly.sh"),
+            target_date,
+            "--skip-scan",
+            "--controller-merge",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + "\n" + proc.stderr
+    edits = (paths["capture_dir"] / "pr_edits.log").read_text(encoding="utf-8")
+    assert existing_url in edits
+    assert "--remove-label auto-weekly-brief" in edits
+    assert "pr merge" not in (paths["capture_dir"] / "gh_calls.log").read_text(encoding="utf-8")
+
+    # Also verify resume with empty website tests (pytest exit=5) strips auto-weekly-brief.
+    paths2, env2, _ = _make_clean_controller_env(tmp_path, "ctrl_resume_strip_exit5")
+    r2 = paths2["radar_dir"] / "data" / "reports" / target_date
+    r2.mkdir(parents=True)
+    (r2 / f"intel_report_{target_date}.json").write_text(
+        json.dumps(
+            {
+                "period": {"days": 7, "start": f"{prev_end}T00:00:00", "end": f"{target_date}T00:00:00"},
+                "summary": {"total_datasets": 15},
+            }
+        ),
+        encoding="utf-8",
+    )
+    (r2 / f"intel_report_{target_date}_insights_prompt.md").write_text("# prompt\n", encoding="utf-8")
+    w2 = paths2["website_dir"]
+    (w2 / "tests" / "test_smoke.py").write_text("# no tests -> exit 5\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(w2), "add", "tests/test_smoke.py"], check=True)
+    subprocess.run(["git", "-C", str(w2), "commit", "-m", "empty tests"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(w2), "push", "origin", "main"], check=True, capture_output=True)
+    _install_controller_gh_stub(paths2["bin_dir"], paths2["capture_dir"], open_prs_file=open_prs_file, pr_url=existing_url)
+
+    proc2 = subprocess.run(
+        [
+            "bash",
+            str(paths2["radar_dir"] / "run_weekly.sh"),
+            target_date,
+            "--skip-scan",
+            "--controller-merge",
+        ],
+        env=env2,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc2.returncode == 0, proc2.stdout + "\n" + proc2.stderr
+    edits2 = (paths2["capture_dir"] / "pr_edits.log").read_text(encoding="utf-8")
+    assert existing_url in edits2
+    assert "--remove-label auto-weekly-brief" in edits2
+
+
 
